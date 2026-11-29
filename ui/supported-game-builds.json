@@ -4,6 +4,14 @@
     {
       "gameVersion": "1.5.4",
       "internalVersion": "1.5.4",
+      "steamBuild": "26470811",
+      "file": "GameAssembly.dll",
+      "bytes": 112259584,
+      "sha256": "03d9c07e2238f1af5c5c39400710d3194d8a4e2268597a2646dfc9c9a1f90db8"
+    },
+    {
+      "gameVersion": "1.5.4",
+      "internalVersion": "1.5.4",
       "steamBuild": "26386738",
       "file": "GameAssembly.dll",
       "bytes": 97338880,

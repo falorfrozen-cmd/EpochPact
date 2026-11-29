@@ -528,11 +528,13 @@ std::string Status() {
         << ", last " << repLastIn.load() << " -> " << repLastOut.load()
         << '\n' << tuning::Status(); return out.str();
 }
-#ifdef EPOCHPACT_RESEARCH
+#if defined(EPOCHPACT_RESEARCH) || defined(EPOCHPACT_TESTING)
+// The isolated CoF probes run on EpCoFTest or the test builds' EpFeatureTest clone only.
+bool ProbeCharacter(const std::string& name) { return name == "EpCoFTest" || name == "EpFeatureTest"; }
 std::string TestGain(const std::string& id, int amount, bool includeReputation) {
     return Mutation(id, "coffavor", [=](const Context& c, bool apply) mutable -> std::string {
         if (!Member(c.faction)) throw std::runtime_error("join Circle of Fortune first");
-        if (c.name != "EpCoFTest" || amount < 1 || amount > 10000) throw std::runtime_error("gain probe requires isolated EpCoFTest and 1..10000");
+        if (!ProbeCharacter(c.name) || amount < 1 || amount > 10000) throw std::runtime_error("gain probe requires isolated EpCoFTest and 1..10000");
         if (!apply) return std::string();
         { bool ignoreRep = !includeReputation, ignoreMult = false; void* args[]{&amount, &ignoreRep, &ignoreMult};
             Invoke(gain, c.faction, args); return ",\"slots\":" + Slots(c); }
@@ -541,7 +543,7 @@ std::string TestGain(const std::string& id, int amount, bool includeReputation) 
 std::string TestReputation(const std::string& id, int amount, bool otherFaction) {
     return Mutation(id, "cofreputation", [=](const Context& c, bool apply) mutable -> std::string {
         if (!Member(c.faction)) throw std::runtime_error("join Circle of Fortune first");
-        if (c.name != "EpCoFTest" || amount < 1 || amount > 10000) throw std::runtime_error("reputation probe requires isolated EpCoFTest and 1..10000");
+        if (!ProbeCharacter(c.name) || amount < 1 || amount > 10000) throw std::runtime_error("reputation probe requires isolated EpCoFTest and 1..10000");
         if (!apply) return std::string();
         {
             void* target = otherFaction ? GetFaction(c.provider, 1) : c.faction;
@@ -552,7 +554,7 @@ std::string TestReputation(const std::string& id, int amount, bool otherFaction)
 std::string TestSpend(const std::string& id, int amount) {
     return Mutation(id, "coffavor", [=](const Context& c, bool apply) mutable -> std::string {
         if (!Member(c.faction)) throw std::runtime_error("join Circle of Fortune first");
-        if (c.name != "EpCoFTest" || amount < 1 || amount > 10000) throw std::runtime_error("spend probe requires isolated EpCoFTest and 1..10000");
+        if (!ProbeCharacter(c.name) || amount < 1 || amount > 10000) throw std::runtime_error("spend probe requires isolated EpCoFTest and 1..10000");
         if (!apply) return std::string();
         {
             bool grantRep = true; void* args[]{&amount, &grantRep};
@@ -564,7 +566,7 @@ std::string TestSpend(const std::string& id, int amount) {
 std::string TestCharge(const std::string& id, int index, int amount) {
     return Mutation(id, "cofcharges", [=](const Context& c, bool apply) mutable -> std::string {
         if (!Member(c.faction)) throw std::runtime_error("join Circle of Fortune first");
-        if (c.name != "EpCoFTest" || amount < 1 || amount > 10000)
+        if (!ProbeCharacter(c.name) || amount < 1 || amount > 10000)
             throw std::runtime_error("charge probe requires isolated EpCoFTest and 1..10000");
         (void)Slot(c, index);
         if (!apply) return std::string();
@@ -577,7 +579,7 @@ std::string TestCharge(const std::string& id, int index, int amount) {
 std::string TestReward(const std::string& id, int index, int target) {
     return Mutation(id, "cofcharges", [=](const Context& c, bool apply) mutable -> std::string {
         if (!Member(c.faction)) throw std::runtime_error("join Circle of Fortune first"); void* slot = Slot(c, index);
-        if (c.name != "EpCoFTest" || target < 0 || target > 8)
+        if (!ProbeCharacter(c.name) || target < 0 || target > 8)
             throw std::runtime_error("reward probe requires isolated EpCoFTest and a normal target 0..8");
         if (!apply) return std::string();
         {
@@ -591,7 +593,7 @@ std::string TestReward(const std::string& id, int index, int target) {
 std::string TestLoot(const std::string& id, const std::string& kind, int count) {
     return Mutation(id, "cofcharges", [=](const Context& c, bool apply) mutable -> std::string {
         if (!Member(c.faction)) throw std::runtime_error("join Circle of Fortune first");
-        if (c.name != "EpCoFTest" || count < 1 || count > (kind == "level" ? 100 : 30) ||
+        if (!ProbeCharacter(c.name) || count < 1 || count > (kind == "level" ? 100 : 30) ||
             (kind != "enemy" && kind != "echo" && kind != "lp" && kind != "level"))
             throw std::runtime_error("loot probe requires isolated EpCoFTest and a bounded count/level");
         if (!apply) return std::string();
@@ -675,7 +677,7 @@ std::string TestLoot(const std::string& id, const std::string& kind, int count) 
 std::string TestGround(const std::string& id) {
     return Run([=] {
         const auto c = Edit(id);
-        if (c.name != "EpCoFTest") throw std::runtime_error("ground probe requires isolated EpCoFTest");
+        if (!ProbeCharacter(c.name)) throw std::runtime_error("ground probe requires isolated EpCoFTest");
         const auto* field = game::FindStaticField("LE.dll", "", "ItemTooltipOrganizer", "pickableGroundLabelList");
         void* labels = field ? game::StaticObject(field) : nullptr;
         std::ostringstream out; out << "{\"ok\":true,\"items\":["; bool first = true;

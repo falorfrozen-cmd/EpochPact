@@ -76,7 +76,7 @@ def select_clone(name):
 
 def start(folder, loader, *, hud_running=False, test_name="EpFeedbackTest", save_tests=False, hud_options=None):
     global PROCESS
-    if test_name not in ("EpFeedbackTest", "EpCraftTest"):
+    if test_name not in ("EpFeedbackTest", "EpCraftTest", "EpFeatureTest"):
         raise UnsafeTestState("Only the explicitly named disposable UI clones are supported.")
     if le.game_pids():
         raise RuntimeError("Last Epoch is already running; the owner's process is not a test session.")
@@ -202,6 +202,52 @@ def restart(folder):
     write(path,state)
 
 
+def clone_files(manifest):
+    """The disposable clone's own save files (its slot and its solo stash), as restore() recognises them."""
+    saves_dir = le.SAVES.resolve(strict=True)
+    if Path(manifest["saveDirectory"]).resolve(strict=True) != saves_dir:
+        raise RuntimeError("The manifest names another save folder.")
+    slot = manifest["testFile"]
+    stash = f"STASH_CYCLE_{manifest['originalCharacter']['cycle']}_2_{manifest['id']}"
+    found = []
+    for file in saves_dir.iterdir():
+        if file.name in manifest["files"] or file.is_symlink() or not file.is_file() or file.parent != saves_dir:
+            continue
+        if any(file.name == p or file.name.startswith(p + "_") or file.name.startswith(p + ".") for p in (slot, stash)):
+            found.append(file)
+    return found
+
+
+def remove_clone_while_running(state):
+    """Steam Cloud uploads the clone when the game exits and brings it back if it is deleted while the game is
+    closed. Deleted while the game runs (from character select, so the game does not write it again), Steam
+    removes it from the cloud at exit. Best effort: restore() still removes whatever is left after the close."""
+    try:
+        clone_id = state.get("cloneId")
+        if not clone_id:
+            return {"done": False, "why": "no clone"}
+        manifest = json.loads((le.OUT / "ingame-chatgpt-test-manifest.json").read_text())
+        if (manifest["id"] != clone_id or manifest.get("restored")
+                or manifest.get("testName") != state.get("cloneName", "EpFeedbackTest")):
+            return {"done": False, "why": "manifest is not this session's"}
+        current = reply("sessionread")
+        if current.get("state") != "CharacterSelect":
+            le.send(f"buildtest {clone_id} exit-to-select", timeout=30, expected_process=PROCESS)
+            wait(lambda: (lambda s: s.get("state") == "CharacterSelect" and not s.get("transitioning"))(reply("sessionread")),
+                 120, "Back to character select")
+        time.sleep(5)  # the game writes the character when it leaves the world
+        archive = le.OUT / "ingame-chatgpt-test-saves"
+        archive.mkdir(exist_ok=True)
+        removed = []
+        for file in clone_files(manifest):
+            shutil.copy2(file, archive / file.name)
+            file.unlink()  # only the clone's own files, validated by name against the manifest
+            removed.append(file.name)
+        return {"done": True, "removed": removed}
+    except Exception as exc:  # the close and restore below still run
+        return {"done": False, "why": str(exc)[:300]}
+
+
 def finish(folder):
     path = folder / "session.json"
     state = json.loads(path.read_text())
@@ -216,6 +262,11 @@ def finish(folder):
     if pids and le.process_identity(pids[0]) != state.get("process"):
         raise RuntimeError("The process was restarted; refusing to close or restore it.")
     if pids:
+        # a test may have restarted the game: speak to the process this session file names now
+        global PROCESS
+        PROCESS = state.get("process") or PROCESS
+        state["cloudSafeRemoval"] = remove_clone_while_running(state)
+        write(path, state)
         result = le.cmd_close(argparse.Namespace(timeout=120))
         state["closeCode"] = result
         write(path, state)

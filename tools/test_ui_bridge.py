@@ -119,8 +119,8 @@ class BridgeTests(unittest.TestCase):
             self.bridge.execute('craft_custom', {'template_id':-1, 'affixes':'0,1', 'perfect':1, 'expected_id':'41'})
         self.assertFalse(any(x.startswith('craftcustom') for x in self.commands))
 
-    def test_custom_crafting_rejects_eight_or_duplicate_affixes_before_ipc(self):
-        for csv in ('0,1,2,3,4,5,6,7','1,1','1,-1','1;status'):
+    def test_custom_crafting_rejects_thirteen_or_duplicate_affixes_before_ipc(self):
+        for csv in ('0,1,2,3,4,5,6,7,8,9,10,11,12','1,1','1,-1','1;status'):
             with self.subTest(csv=csv), self.assertRaises(ValueError):
                 self.bridge.execute('craft_custom', {'template_id':-1,'affixes':csv,'perfect':1,'expected_id':'42'})
         self.assertEqual(self.commands, [])
@@ -134,6 +134,23 @@ class BridgeTests(unittest.TestCase):
         self.live[f'craftcustom 42 -1 {chosen} 1'] = {'ok':True,'backup':'test-only-snapshot'}
         self.bridge.execute('craft_custom', {'template_id':-1,'affixes':chosen,'perfect':1,'expected_id':'42'})
         self.assertEqual(self.commands.count(f'craftcustom 42 -1 {chosen} 1'), 1, 'seven affixes with tiers and rolls fit the limit')
+        twelve = ','.join(f'{i}:5:50' for i in range(12))
+        self.live[f'craftcustom 42 -1 {twelve} 1'] = {'ok':True,'backup':'test-only-snapshot'}
+        self.bridge.execute('craft_custom', {'template_id':-1,'affixes':twelve,'perfect':1,'expected_id':'42'})
+        self.assertEqual(self.commands.count(f'craftcustom 42 -1 {twelve} 1'), 1, 'twelve affixes fit the limit')
+
+    def test_long_affix_inputs_fit_and_numeric_duplicates_are_refused(self):
+        tiers = ','.join(f'{60000 + i}:8:100' for i in range(16))  # 191 characters: sixteen tier and value changes
+        self.live[f'crafttiers 42 {tiers}'] = {'ok':True,'backup':'test-only-snapshot','preview':{'hasItem':True}}
+        self.bridge.execute('craft_tiers', {'tiers':tiers,'expected_id':'42'})
+        self.assertEqual(self.commands.count(f'crafttiers 42 {tiers}'), 1)
+        for bad in ('01:7:50,1:7:50', '70000:7:50'):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                self.bridge.execute('craft_tiers', {'tiers':bad,'expected_id':'42'})
+        with self.assertRaises(ValueError):
+            self.bridge.execute('craft_custom', {'template_id':-1,'affixes':'01,1','perfect':1,'expected_id':'42'})
+        affixes = next(p for p in self.bridge.controls['spawn_custom']['parameters'] if p['name'] == 'affixes')
+        self.assertGreaterEqual(affixes['maximumLength'], len(','.join(f'{60000 + i}:8:100' for i in range(12))))
 
     def test_custom_crafting_dispatches_once_and_retains_backup(self):
         self.live['craftcustom 42 -1 0,1,2,3,4,5,6 1']={'ok':True,'backup':'test-only-snapshot'}
@@ -217,7 +234,7 @@ class BridgeTests(unittest.TestCase):
         self.live['spawnlist'] = {'ok':True,'player':dict(self.player),'bases':[{'type':0,'sub':13,'name':'Burial Mask','baseType':'Helmet','level':30,'maxAffixes':4}],'uniques':[{'id':5,'name':"Isadora's Revenge",'baseType':'Helmet','set':True,'weaver':False,'level':39}]}
         self.live['spawnitem 42 u5 0 0 1 1'] = {'ok':True,'name':"Isadora's Revenge",'spawned':1,'items':[]}
         self.live['spawncustom 42 b0.13 1:8:100 1 1'] = {'ok':True,'name':'Burial Mask','spawned':1,'items':[]}
-        self.live['crafttiers 42 1:8'] = {'ok':True,'backup':'test-only-snapshot','preview':{'hasItem':True}}
+        self.live['crafttiers 42 1:8:40'] = {'ok':True,'backup':'test-only-snapshot','preview':{'hasItem':True}}
         self.live['lpread'] = {'ok':True,'player':dict(self.player),'items':[{'id':'0.0.5','name':"Isadora's Revenge",'baseType':'Ring','lp':1}]}
         self.live['setlp 42 0.0.5:4'] = {'ok':True,'changed':1,'backup':'test-only-snapshot','player':dict(self.player),'items':[]}
         self.live['setlevel 42 2'] = {'ok':True,'backup':'test-only-snapshot','levels':1}
@@ -367,7 +384,7 @@ class BridgeTests(unittest.TestCase):
                     elif name == 'item':
                         args[name] = 'b0.13' if cid == 'spawn_custom' else 'u5'
                     elif name == 'tiers':
-                        args[name] = '1:8'
+                        args[name] = '1:8:40'
                     elif name == 'changes':
                         args[name] = '0.0.5:4'
                     elif name == 'look':

@@ -282,11 +282,12 @@ class UiBridge:
                     if not all(re.fullmatch(r"\d{1,3}\.\d{1,3}\.\d{1,5}:[0-4]", t) for t in tokens) or len(tokens) > 64 or len(set(ids)) != len(ids):
                         raise ValueError("Choose a new Legendary Potential for an item.")
                 if control["id"] == "craft_tiers" and name == "tiers":
-                    # Each change: affix ID:tier 1-8, each affix once.
+                    # Each change: affix ID:tier 1-8, or ID:tier:value with a value 0-100 (% of the tier's range); each affix once.
                     tokens = value.split(",")
                     ids = [t.split(":")[0] for t in tokens]
-                    if not all(re.fullmatch(r"\d{1,5}:[1-8]", t) for t in tokens) or len(tokens) > 16 or len(set(ids)) != len(ids):
-                        raise ValueError("Choose a new tier for an affix.")
+                    if (not all(re.fullmatch(r"\d{1,5}:[1-8](?::(?:100|[1-9]?\d))?", t) for t in tokens) or len(tokens) > 16
+                            or len({int(i) for i in ids}) != len(ids) or any(int(i) > 65535 for i in ids)):
+                        raise ValueError("Choose a new tier or value for an affix.")
                 if control["id"] in ("loot_affixes", "weaver_affixes") and value != "none":
                     if not re.fullmatch(r"\d+(?:,\d+)*", value) or len(value.split(",")) > 64:
                         raise ValueError("Enter up to 64 comma-separated affix IDs, or none.")
@@ -294,9 +295,9 @@ class UiBridge:
                     # Each affix: ID (T7, item-wide roll) or ID:tier 1-8:roll 1-100 or r (random); T8 on any of them.
                     tokens = value.split(",")
                     ids = [t.split(":")[0] for t in tokens]
-                    if (not all(re.fullmatch(r"\d{1,5}(?::[1-8]:(?:r|100|[1-9]\d?))?", t) for t in tokens) or len(tokens) > 7
-                            or len(set(ids)) != len(ids) or any(int(i) > 65535 for i in ids)):
-                        raise ValueError("Choose up to seven different affixes, or keep the current affixes.")
+                    if (not all(re.fullmatch(r"\d{1,5}(?::[1-8]:(?:r|100|[1-9]\d?))?", t) for t in tokens) or len(tokens) > 12
+                            or len({int(i) for i in ids}) != len(ids) or any(int(i) > 65535 for i in ids)):
+                        raise ValueError("Choose up to twelve different affixes, or keep the current affixes.")
                 if control["id"] == "craft_custom" and name == "modifiers" and value != "none":
                     parts=value.split(",")
                     if len(parts)>64 or len(set(parts))!=len(parts) or not all(re.fullmatch(r"[us]\d+:\d+",x) for x in parts):
@@ -622,6 +623,7 @@ class UiBridge:
             "cof_exalted_multiplier": lambda: cof.exalted_multiplier(value),
             "cof_t7_multiplier": lambda: cof.t7_multiplier(value),
             "cof_lp_multiplier": lambda: cof.lp_multiplier(value),
+            "cof_spend_charges": lambda: cof.spend_charges(value),
         }
         for name in ("celerity", "charity", "duplication"):
             mapping["cof_lens_" + name] = lambda name=name: cof.lens_multiplier(name, value)

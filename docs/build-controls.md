@@ -109,7 +109,7 @@ profile or theme action invokes it.
 2. Open **Crafting → Custom Items**, refresh the selected item and load item choices.
 3. Select one whole public Unique/Set template, or Exalted affixes only. Optionally
    search and select individual modifier lines from multiple Unique and Set sources.
-4. Search and check up to seven distinct affixes. Each chosen affix has its own
+4. Search and check up to twelve distinct affixes. Each chosen affix has its own
    **tier** (T1–T8) and **roll** (1–100% of that tier's range, or **Random**); new
    affixes start at T7 with the item-wide roll quality (maximum 100% or midpoint
    50%), which also applies to the template, implicits and extra effects. When
@@ -146,8 +146,10 @@ affix, an affix taken below T8 is unsealed, and a sealed regular or corruption a
 its tier. An item that turns primordial gets the rarity the game loads it with (its affixes
 but one, at most 4). The same backup, round trip and replace path as Custom Items.
 
-The native v6 format stores at most seven affixes. Eight are rejected before mutation;
-otherwise the native three-bit affix count would become zero on reload. Mixed recipes
+Up to twelve affixes are accepted (since 0.1.2-dev.71; a twelve-affix item kept all of
+them in the save and after a restart on Last Epoch 1.5.4). Thirteen are rejected before
+mutation, and every custom item is first loaded back through the game's own serializer:
+a changed affix count, tier, roll or seal stops the action with nothing applied. Mixed recipes
 use a normal native MultiAffix definition, retaining the full property, tags, special
 and extra tags, and Added/Increased/More mode of each selected line. Equipment affix
 scaling is normalized so these lines retain their selected source values.

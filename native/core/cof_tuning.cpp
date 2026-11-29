@@ -15,7 +15,7 @@
 namespace ep::cof::tuning {
 namespace {
 using namespace managed;
-enum Key { Charge, Reward, Enemy, Echo, Exalted, T7, LP, Celerity, Charity, Duplication, Count };
+enum Key { Charge, Reward, Enemy, Echo, Exalted, T7, LP, Celerity, Charity, Duplication, Spend, Count };
 struct Setting {
     const char* name;
     std::atomic<double> value;
@@ -23,24 +23,27 @@ struct Setting {
     std::atomic<double> lastBase{0}, lastEffective{0};
 };
 Setting settings[Count]{{"charge", 1}, {"reward", 1}, {"enemy", -1}, {"echo", -1},
-    {"exalted", 1}, {"t7", 1}, {"lp", 1}, {"celerity", 1}, {"charity", 1}, {"duplication", 1}};
+    {"exalted", 1}, {"t7", 1}, {"lp", 1}, {"celerity", 1}, {"charity", 1}, {"duplication", 1}, {"spend", 0}};
 bool ready = false;
 std::atomic<bool> boosts{false};  // an experience or Favor multiplier above 1 (BoostsChanged)
 std::atomic<uint64_t> faults{0};
 size_t actorGenerator, generatorActor, exaltedExtra, t7Chance, rareExalted, enemyChance, echoChance;
-size_t celerityExtra, charityExtra, duplicationChance, rewardCount, rewardBaseFavor, slotReward, slotProgress;
-game::MethodRef chargeMethod, rewardMethod, affixMethod, lpMethod, echoMethod, prophecyData;
+size_t celerityExtra, charityExtra, duplicationChance, rewardCount, rewardBaseFavor, slotReward, slotProgress, slotCharges, slotLens;
+game::MethodRef chargeMethod, rewardMethod, affixMethod, lpMethod, echoMethod, prophecyData, triggerMethod;
 using ChargeFn = void (*)(void*, int, void*, const il2cpp::Method*);
 using RewardFn = void (*)(void*, void*, uint64_t, const il2cpp::Method*); // Nullable<LensType> is 8 bytes by value.
 using LPFn = float (*)(void*, void*, void*, const il2cpp::Method*);
 using EchoFn = void (*)(void*, const void*, void*, bool, int, int, int, const il2cpp::Method*);
+// ProphecySlot.TryTriggerReward(ProphecyTargetType, bool doubled, Actor, out int chargesUsed)
+using TriggerFn = bool (*)(void*, int, bool, void*, int*, const il2cpp::Method*);
 ChargeFn originalCharge = nullptr;
 RewardFn originalReward = nullptr;
 LPFn originalLP = nullptr;
 EchoFn originalEcho = nullptr;
+TriggerFn originalTrigger = nullptr;
 thread_local unsigned chargeDepth = 0, rewardDepth = 0, affixDepth = 0, enemyDepth = 0, echoDepth = 0;
 struct Depth { unsigned& n; explicit Depth(unsigned& v) : n(v) { ++n; } ~Depth() { --n; } };
-bool Active(Key k) { const double v = settings[k].value.load(); return k == Enemy || k == Echo ? v >= 0 : v != 1; }
+bool Active(Key k) { const double v = settings[k].value.load(); return k == Enemy || k == Echo ? v >= 0 : k == Spend ? v > 0 : v != 1; }
 void Record(Key k, double base, double effective) {
     ++settings[k].applied; settings[k].lastBase = base; settings[k].lastEffective = effective;
 }
@@ -200,6 +203,33 @@ void EchoDetour(void* actor, const void* position, void* reward, bool extra, int
     if (source == 1 && !echoDepth && Active(Echo) && !Checked([&] { ChanceScope(Echo, fields, actor); })) fields.Restore();
     Depth depth(echoDepth); originalEcho(actor, position, reward, extra, overrideIndex, source, sourceIndex, method);
 }
+// More charges spent on a prophecy the game has just triggered: the game spent 1-6 and spawned its reward once for each
+// (twice when doubled); the extra charges are spent the same way, through the game's own reward call (the reward
+// multiplier applies to them too). Only the loaded offline character's own slots.
+bool TriggerDetour(void* self, int target, bool doubled, void* actor, int* used, const il2cpp::Method* method) {
+    const int before = self ? Get<uint8_t>(self, slotCharges) : 0;
+    const bool fired = originalTrigger(self, target, doubled, actor, used, method);
+    if (!fired || !self || !used || !Active(Spend)) return fired;
+    ++settings[Spend].calls;
+    Checked([&] {
+        TuningContext c{}; if (!Owner(c) || c.actor != actor) { ++settings[Spend].refused; return; }
+        const auto all = Slots(c.slots);
+        if (std::find(all.begin(), all.end(), self) == all.end()) { ++settings[Spend].refused; return; }
+        const int spent = *used, left = Get<uint8_t>(self, slotCharges);
+        const int extra = rules::ExtraCharges(before, spent, left, settings[Spend].value.load());
+        void* reward = Get<void*>(self, slotReward);
+        if (extra <= 0 || !reward) return;
+        Root pinActor(actor), pinSlot(self), pinReward(reward);
+        const uint64_t lens = Get<uint64_t>(self, slotLens);  // Nullable<LensType>, 8 bytes by value
+        const auto spawn = reinterpret_cast<RewardFn>(rewardMethod.code);  // through the reward hook when it is in
+        // the charges first, as the game does before its own rewards
+        *(static_cast<uint8_t*>(self) + slotCharges) = static_cast<uint8_t>(left - extra);
+        *used = spent + extra;
+        for (int i = 0; i < extra * (doubled ? 2 : 1); ++i) spawn(reward, actor, lens, rewardMethod.info);
+        Record(Spend, spent, spent + extra);
+    });
+    return fired;
+}
 struct HookSpec { game::MethodRef method; void* detour; void** original; };
 std::vector<HookSpec> Required() {
     std::vector<HookSpec> result;
@@ -207,6 +237,7 @@ std::vector<HookSpec> Required() {
     if (Active(Reward) || Active(Duplication)) result.push_back({rewardMethod, reinterpret_cast<void*>(&RewardDetour), reinterpret_cast<void**>(&originalReward)});
     if (Active(LP)) result.push_back({lpMethod, reinterpret_cast<void*>(&LPDetour), reinterpret_cast<void**>(&originalLP)});
     if (Active(Echo)) result.push_back({echoMethod, reinterpret_cast<void*>(&EchoDetour), reinterpret_cast<void**>(&originalEcho)});
+    if (Active(Spend)) result.push_back({triggerMethod, reinterpret_cast<void*>(&TriggerDetour), reinterpret_cast<void**>(&originalTrigger)});
     return result;
 }
 void Reconcile() {
@@ -218,7 +249,7 @@ void Reconcile() {
         }
         if (!loot::SetCoFDropDependency(Active(Enemy), &why)) throw std::runtime_error(why);
         if (!idols::UseAffixScope(Active(Exalted) || Active(T7), &why)) throw std::runtime_error(why);
-        for (const auto& m : {chargeMethod, rewardMethod, lpMethod, echoMethod})
+        for (const auto& m : {chargeMethod, rewardMethod, lpMethod, echoMethod, triggerMethod})
             if (std::none_of(required.begin(), required.end(), [&](const auto& h) { return h.method.code == m.code; }) &&
                 hook::IsInstalled(m.code) && !hook::Remove(m.code, &why)) throw std::runtime_error(why);
     } catch (...) {
@@ -240,6 +271,9 @@ bool Init() {
         affixMethod = Resolve("GenerateItems", "GenerateAffixes", 9, ""); lpMethod = Resolve("ItemData", "GetUniqueLPRollMultiplierFromCoF", 2, "");
         echoMethod = Resolve("MonolithItemManager", "SpawnEchoSpecificRewards", 7, "LE.Gameplay.Monolith");
         prophecyData = Resolve("ProphecyData", "get_Data", 0);
+        triggerMethod = Resolve("ProphecySlot", "TryTriggerReward", 4);
+        slotCharges = Offset("ProphecySlot", "<CompletedCharges>k__BackingField", "LE.Factions");
+        slotLens = Offset("ProphecySlot", "<Lens>k__BackingField", "LE.Factions");
         actorGenerator = Offset("Actor", "generateItems"); generatorActor = Offset("GenerateItems", "actor");
         exaltedExtra = Offset("GenerateItems", "<ChanceForExaltedAffixesMultiplier>k__BackingField");
         t7Chance = Offset("GenerateItems", "<ChanceForT7Affixes>k__BackingField");
@@ -266,9 +300,9 @@ std::string Set(const std::string& name, double value) {
         if (key == Count) throw std::runtime_error("unknown CoF tuning control");
         const bool probability = key == Enemy || key == Echo;
         if (!(probability ? value == -1 || rules::Chance(value) : key == Reward ? rules::RewardMultiplier(value)
-                                : key == Charge ? rules::ChargeSpeed(value) : cof::rules::Multiplier(value)))
-            throw std::runtime_error("invalid CoF tuning value: multiplier 1..100, charge speed 0..100, reward 1..25, chance 0..100/reset");
-        const bool enabling = probability ? value >= 0 : value != 1;
+                                : key == Charge ? rules::ChargeSpeed(value) : key == Spend ? rules::SpendCharges(value) : cof::rules::Multiplier(value)))
+            throw std::runtime_error("invalid CoF tuning value: multiplier 1..100, charge speed 0..100, reward 1..25, chance 0..100/reset, charges spent 0..100");
+        const bool enabling = probability ? value >= 0 : key == Spend ? value > 0 : value != 1;
         if (enabling) { TuningContext c{}; if (!Owner(c)) throw std::runtime_error("join offline Circle of Fortune first"); }
         const double previous = settings[key].value.exchange(value);
         try { Reconcile(); }
@@ -310,6 +344,7 @@ std::string Read() {
         << ",\"affixes\":" << Boolean(hook::IsInstalled(affixMethod.code))
         << ",\"lp\":" << Boolean(hook::IsInstalled(lpMethod.code))
         << ",\"echo\":" << Boolean(hook::IsInstalled(echoMethod.code))
+        << ",\"trigger\":" << Boolean(hook::IsInstalled(triggerMethod.code))
         << ",\"dropDispatcher\":" << Boolean(drop && hook::IsInstalled(drop.code))
         << "},\"faults\":" << faults.load() << ",\"maxItemsPerReward\":" << rules::MaxItemsPerReward << '}'; return out.str();
 }

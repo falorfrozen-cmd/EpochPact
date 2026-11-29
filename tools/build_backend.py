@@ -22,7 +22,7 @@ def workshop_catalog():
 
 
 def tiers(save_id, tiers):
-    # New tiers for affixes already on the forge item: "ID:tier,..." (native code checks them again).
+    # New tiers and values for affixes already on the forge item: "ID:tier[:value 0-100],..." (native code checks them again).
     return ipc.request(f"crafttiers {save_id} {tiers}")
 
 

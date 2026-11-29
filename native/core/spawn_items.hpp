@@ -24,7 +24,7 @@ std::string IdolCheck(int count, int level);
 std::string ForgingCheck(int count, int level);  // Forging Potential of new items (fpcheck)
 std::string UniqueCheck(int count, int level);   // Unique and Set rolls of new items (uniquecheck)
 std::string AltarCheck(int count, int level);    // idol altars' affixes at each rarity (altarcheck)
-std::string InventoryAffixes();                   // invaffixes
+std::string InventoryAffixes(bool all = false);                   // invaffixes
 std::string FarSpawn(int distance);              // farspawn
 std::string LabelClick(int click);               // labelclick
 std::string DropTest(int count, int level);      // droptest

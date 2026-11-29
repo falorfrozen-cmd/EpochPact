@@ -701,8 +701,8 @@ std::string BoneDrop(int amount) {
     });
 }
 // The inventory's idols and idol altars: type, subtype, rarity and affixes (kind, ID, special type).
-std::string InventoryAffixes() {
-    return Run([] {
+std::string InventoryAffixes(bool all) {
+    return Run([all] {
         const auto c = Current();
         void* manager = Get<void*>(c.actor, F("Actor", "itemContainersManager"));
         void* inventory = Get<void*>(manager, F("ItemContainersManager", "inventory"));
@@ -714,7 +714,7 @@ std::string InventoryAffixes() {
             void* data = e ? Get<void*>(e, F("ItemContainerEntry", "data")) : nullptr;
             if (!data) continue;
             const int type = Get<uint8_t>(data, F("ItemData", "itemType"));
-            if (!((type >= 25 && type <= 33) || type == 41)) continue;
+            if (!all && !((type >= 25 && type <= 33) || type == 41)) continue;
             out << (first ? "" : ",") << "{\"t\":" << type << ",\"s\":" << Get<uint16_t>(data, F("ItemData", "subType"))
                 << ",\"rarity\":" << static_cast<int>(Get<uint8_t>(data, F("ItemData", "rarity"))) << ",\"a\":[";
             first = false;

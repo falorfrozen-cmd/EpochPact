@@ -170,8 +170,8 @@
       "Every new idol gets exactly the number of prefixes and suffixes set in Idol prefixes and Idol suffixes, instead of 1 to that many; every new idol altar one more than that. Works with Idol prefixes or Idol suffixes above 1."
     ],
     "enchanteruses": [
-      "Woven Enchanter uses",
-      "Each Woven Enchanter you meet allows this many times its usual uses, so you can reforge more idols there: at 20, \"1/1 uses remain\" becomes 20/20. It also applies to an Enchanter you are standing at. Each craft still costs its Memory Amber. Offline only; the game's own at 1."
+      "Woven Echo station uses",
+      "Each Woven Echo crafting station you meet allows this many times its usual uses: the Woven Enchanter, the altar that shatters set items, and the other stations with limited uses. At 20, \"1/1 uses remain\" becomes 20/20. It also applies to a station you are standing at. Each craft still costs what the game asks. Offline only; the game's own at 1."
     ],
     "weaver_affixes": [
       "Weaver's Will affixes",
@@ -336,6 +336,10 @@
     "cof_reward_multiplier": [
       "Prophecy reward quantity",
       "Multiplies the base reward quantity, capped at 250 per normal spawn. Combines with rank 12 and Duplication without consuming extra charges."
+    ],
+    "cof_spend_charges": [
+      "Charges spent per prophecy",
+      "When a prophecy triggers, the game spends 1 to 6 of its charges (3 from 3 charges, 4 from 11, 5 from 20, 6 from 30) and gives its reward once for each charge spent. 0 keeps the game's own; a number spends up to that many charges (never fewer than the game); 100 spends them all. The extra charges are spent through the game's own reward, and the reward quantity applies to them too."
     ],
     "cof_exalted_multiplier": [
       "Exalted roll multiplier",
@@ -554,8 +558,8 @@
       "Replace the selected forge item with a recovery backup. Combine a template, regular affixes (T1-T8, any of them T8, with a chosen or random roll) and up to 64 individual Unique/Set modifier lines. Mixed modifiers use one affix slot and require EpochPact plus workshop-recipes.txt on every installation; restore original gear before uninstalling."
     ],
     "craft_tiers": [
-      "Change affix tiers",
-      "Change the tiers of the affixes already on the item in the game's forge (T1-T8; any of them can be T8), without making a new item. Rolls and the rest of the item stay. Creates a recovery backup."
+      "Change affix tiers and values",
+      "Change the tiers and values of the affixes already on the item in the game's forge (T1-T8, any of them T8; a value 0-100% of the tier's range, as ID:tier:value), without making a new item. The rest of the item stays. Creates a recovery backup."
     ],
     "item_lp_read": [
       "Load items with Legendary Potential",
@@ -575,7 +579,7 @@
     ],
     "spawn_custom": [
       "Spawn with chosen affixes",
-      "The game makes the chosen base item (gear, idol or idol altar) with the affixes you choose, each with its tier (any of them can be T8), and drops it next to your character. Up to seven affixes, item level 1-100, up to 20 at a time. Nothing is saved until you pick the items up."
+      "The game makes the chosen base item (gear, idol or idol altar) with the affixes you choose, each with its tier (any of them can be T8), and drops it next to your character. Up to twelve affixes, item level 1-100, up to 20 at a time. Nothing is saved until you pick the items up."
     ],
     "craft_materials_read": [
       "Crafting material stock",

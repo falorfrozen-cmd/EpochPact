@@ -135,7 +135,7 @@ with EpochPact completely removed. This release remains an alpha.
 | `weaveraffixes <ids\|none>` | The affixes Weaver's Will upgrades raise and add when they can; otherwise the game chooses. |
 | `idolmax <0/1>` | With 1, every new idol gets exactly the Idol prefixes / Idol suffixes number of each kind (an altar one more) instead of 1 to that many. |
 | `idolprefixes <1-3>` / `idolsuffixes <1-3>` | Each new idol (drops, rewards, Nemesis, Spawn Items; not shops or gamblers) rolls 1 to that many prefixes / suffixes and each new idol altar 2 to one more, picked by the game's own affix rules; Weaver idols can get more Weaver affixes too. Heretical idols keep the game's 1 and 1. |
-| `enchanteruses <1-40>` | Each Woven Enchanter allows that many times its usual uses ("1/1 uses remain" becomes 20/20 at 20), also the one you are standing at. Each craft still costs its Memory Amber. |
+| `enchanteruses <1-40>` | Each Woven Echo crafting station allows that many times its usual uses ("1/1 uses remain" becomes 20/20 at 20): the Woven Enchanter, the altar that shatters set items and the other stations with limited uses, also the one you are standing at. Each craft still costs what the game asks. |
 | `buildset masteryskills <0/1>` | The skills of your class's other masteries unlock with the points in their passive tree, as for your own mastery (Judgement and Symbols of Hope for a Forge Guard with 35 Paladin points); a mastery's chosen-mastery skill stays with it. |
 | `buildset anylevel <0/1>` | Equip items whose level requirement is above your character's level (Equipment rules); class, faction and the other requirements stay, and worn items stay on when it is switched off. |
 | `stashpickup <0/1>` | A picked-up item goes straight to the stash tab whose Tab Priority (the game's Configure Tab) it matches, the tab Ctrl+click and Stash all would choose; other items stay in the inventory. |
@@ -149,12 +149,13 @@ with EpochPact completely removed. This release remains an alpha.
 | `craftfp <0–1>` / `crafthope` / `craftdespair` `<0–100\|reset>` | Normal forge FP cost, Basic Hope preservation chance and eligible Despair sealing chance. |
 | `craftshards <0/1>` / `craftread` / `craftreset` | Preserve the shard actually consumed, read normal forge preview, or reset all crafting controls. Rune/glyph consumption remains normal. |
 | `craftcorrupted <0/1>` | A corrupted item in the forge can be crafted as before it was corrupted; it has no Forging Potential left, so a craft costs none, and it stays corrupted. |
-| `crafttiers <save> <id:tier,...>` | Change the tiers of the forge item's affixes in place (T1-T8, any of them T8); rolls and the rest stay; recovery backup. |
-| `spawncustom <save> b<type>.<sub> <id:tier:roll,...> <level> <count>` | Spawn a base item (gear, idol, idol altar) with up to seven chosen affixes, each with its tier. |
+| `crafttiers <save> <id:tier[:value],...>` | Change the tiers and values of the forge item's affixes in place (T1-T8, any of them T8; value 0-100 % of the tier's range, left out keeps the roll); the rest stays; recovery backup. |
+| `spawncustom <save> b<type>.<sub> <id:tier:roll,...> <level> <count>` | Spawn a base item (gear, idol, idol altar) with up to twelve chosen affixes, each with its tier. |
 | `setlevel <save> <2-100>` | Raise the character to a level with the game's own level-ups; recovery backup; a lower level is refused. |
 | `coffavormult <1-100>` | CoF Favor gained times the number; normal prophecy charging and derived Reputation continue. |
 | `cofrepmult <1-100>` | CoF Reputation gained from gaining or spending Favor times the number; normal rank progression and cap remain. Manual grants are excluded. |
 | `cofchargemult` / `cofrewardmult` | Prophecy charge speed (0–100; 0 stops prophecies; the experience and Favor multipliers no longer speed prophecies up) and normal reward item count; preserves wallet and charge consumption. |
+| `cofspend <0-100>` | Charges a triggered prophecy spends: the game spends 1-6 by its charges and gives its reward once for each; n spends up to n (never fewer than the game), 100 all of them; 0 the game's own. |
 | `cofdouble enemy\|echo <0-100\|reset>` | Separate enemy/Monolith double-item probabilities; reset uses the game's normal rank bonus. |
 | `cofexaltedmult` / `coft7mult` / `coflpmult` | Separate CoF item-generation roll coefficients; normal item/level eligibility remains. |
 | `coflensmult celerity\|charity\|duplication <1-100>` | Separate lens extra-charge contributions and duplicate-reward chance. |

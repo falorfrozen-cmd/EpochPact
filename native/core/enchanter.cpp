@@ -22,6 +22,12 @@ using namespace managed;
 using MethodInfo = const il2cpp::Method*;
 
 constexpr int kIdolEnchantment = 3;  // ZoneRestrictedCraftingManager.CraftingType: the Woven Enchanter
+// Every Woven Echo crafting station with limited uses takes the setting: the Enchanter (3), the altar that shatters
+// set items (1), Glyph of Insight replacement (2), echo exchange (4), attribute swap (5), Unique reroll (6) and
+// Legendary Potential randomising (7). The game's Start calls CalculateMaxUses on each of them; only the Enchanter's
+// limit type (IdolEnchantment) has its maxUses worked out there, the others keep the scene's own number, which this
+// multiplies just the same.
+constexpr int kFirstStation = 1, kLastStation = 7;
 constexpr int kMaximum = 40;
 
 std::atomic<int> g_times{1};
@@ -37,9 +43,14 @@ size_t o_type = 0, o_limited = 0, o_max = 0, o_changed = 0;
 struct Seen { int natural, set; };
 std::map<void*, Seen> g_seen;
 
-// maxUses = the game's own x the setting on a Woven Enchanter (x1 puts the game's own back).
+bool Station(void* manager) {
+    const int type = Get<int>(manager, o_type);
+    return type >= kFirstStation && type <= kLastStation && Get<bool>(manager, o_limited);
+}
+
+// maxUses = the game's own x the setting on a Woven Echo station (x1 puts the game's own back).
 void Apply(void* manager) {
-    if (Get<int>(manager, o_type) != kIdolEnchantment) return;
+    if (!Station(manager)) return;
     int* uses = reinterpret_cast<int*>(static_cast<char*>(manager) + o_max);
     const auto known = g_seen.find(manager);
     const int natural = known != g_seen.end() && *uses == known->second.set ? known->second.natural : *uses;
@@ -83,7 +94,7 @@ void d_calculate(void* self, MethodInfo m) {
     if ((!ran || failed) && g_faults.fetch_add(1, std::memory_order_relaxed) < 5) Log("enchanter: uses not changed: %s", why.c_str());
 }
 
-// Every Woven Enchanter in the loaded scenes, now: the setting applies to the one in front of you too.
+// Every Woven Echo station in the loaded scenes, now: the setting applies to the one in front of you too.
 int Refresh() {
     int found = 0;
     Root type(il2cpp::api().type_get_object(il2cpp::api().class_get_type(g_manager)));
@@ -93,7 +104,7 @@ int Refresh() {
     const auto n = Get<uintptr_t>(all.Get(), 0x18);
     for (uintptr_t i = 0; i < n && i < 256; ++i) {
         void* manager = Get<void*>(all.Get(), 0x20 + i * sizeof(void*));
-        if (!manager || Get<int>(manager, o_type) != kIdolEnchantment) continue;
+        if (!manager || !Station(manager)) continue;
         Apply(manager);
         Announce(manager);
         ++found;
@@ -107,7 +118,7 @@ std::string Refreshed() {
     std::string note;
     const std::string reply = Run([&] {
         const int found = Refresh();
-        if (found) note = ", " + std::to_string(found) + " Enchanter(s) here updated";
+        if (found) note = ", " + std::to_string(found) + " echo station(s) here updated";
         return std::string("ok");
     });
     return reply == "ok" ? note : std::string();
@@ -158,10 +169,11 @@ std::string Status() {
 }
 
 #if defined(EPOCHPACT_RESEARCH) || defined(EPOCHPACT_TESTING)
-std::string Check(int limitType) {
+std::string Check(int limitType, int craftType) {
     return Run([=] {
         if (!ready) throw std::runtime_error("enchanter metadata missing");
         if (limitType != 0 && limitType != 1) throw std::runtime_error("limit type must be 0 or 1");
+        if (craftType < kFirstStation || craftType > kLastStation) throw std::runtime_error("crafting type must be 1..7");
         const auto* cls = game::FindClass("UnityEngine.CoreModule.dll", "UnityEngine", "GameObject");
         Root go(il2cpp::api().object_new(cls));
         void* name = il2cpp::api().string_new("EpochPact isolated enchanter check");
@@ -186,7 +198,7 @@ std::string Check(int limitType) {
             if (!f) throw std::runtime_error(std::string("test field unavailable: ") + field);
             il2cpp::api().field_set_value(m, f, value);
         };
-        int craft = kIdolEnchantment, limit = limitType, uses = 1;
+        int craft = craftType, limit = limitType, uses = 1;
         bool limited = true;
         set("craftingType", &craft);
         set("limitedUses", &limited);
@@ -196,7 +208,7 @@ std::string Check(int limitType) {
         Invoke(Method(go.Get(), "SetActive", 1), go.Get(), onArgs);
         const auto snapshot = [&](const char* label) {
             std::ostringstream o;
-            int t = kIdolEnchantment;
+            int t = craftType;
             void* none = nullptr;
             void* canArgs[]{&t, none};
             void* remainingArgs[]{none};
@@ -211,12 +223,12 @@ std::string Check(int limitType) {
             return o.str();
         };
         std::ostringstream out;
-        out << "{\"ok\":true,\"limitType\":" << limitType << ",\"setting\":" << g_times.load() << ',' << snapshot("awake");
+        out << "{\"ok\":true,\"limitType\":" << limitType << ",\"craftType\":" << craftType << ",\"setting\":" << g_times.load() << ',' << snapshot("awake");
         Invoke(m_calculate, m);
         out << ',' << snapshot("calculated");
         Invoke(m_calculate, m);
         out << ',' << snapshot("calculatedTwice");
-        int t = kIdolEnchantment;
+        int t = craftType;
         void* useArgs[]{nullptr, &t};
         Invoke(game::FindMethod("LE.dll", "", "ZoneRestrictedCraftingManager", "OnUse", 2), nullptr, useArgs);
         out << ',' << snapshot("afterOneUse");

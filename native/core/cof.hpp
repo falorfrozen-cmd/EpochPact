@@ -18,7 +18,7 @@ std::string ReputationMultiplier(double value);
 std::string AmberMultiplier(double value);
 std::string AmberStatus();
 std::string Status();
-#ifdef EPOCHPACT_RESEARCH
+#if defined(EPOCHPACT_RESEARCH) || defined(EPOCHPACT_TESTING)
 std::string TestGain(const std::string& id, int amount, bool includeReputation = false);
 std::string TestReputation(const std::string& id, int amount, bool otherFaction = false);
 std::string TestSpend(const std::string& id, int amount);

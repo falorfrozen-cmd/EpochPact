@@ -312,8 +312,8 @@ def controls():
     add("idolmax", "general", "İdollerde her zaman en fazla affix", "toggle", "idolmax {value}", "session",
         "Açıkken her yeni idol tam İdol prefix / suffix sayısı kadar affix alır (altar bir fazlası), 1 ile o sayı arasında değil.",
         params=[value(0, 1)], default=0, reset="idolmax 0", response="text", current="currentValues.idolmax", doc="docs/player-conveniences.md")
-    mult("enchanteruses", "general", "Woven Enchanter kullanım hakkı", "enchanteruses", 40,
-         "ZoneRestrictedCraftingManager (CraftingType IdolEnchantment) maxUses değeri oyunun CalculateMaxUses sonucunun bu katı olur; karşılaşılan her Woven Enchanter'da ve o an sahnede olanda geçerli (OnUsesChanged ile pencere güncellenir). Memory Amber bedeli ve craft'ın kendisi oyununki; 1 oyunun kendisi.",
+    mult("enchanteruses", "general", "Woven Echo istasyonlarının kullanım hakkı", "enchanteruses", 40,
+         "Sınırlı kullanımlı her Woven Echo istasyonunun (ZoneRestrictedCraftingManager CraftingType 1-7: Woven Enchanter, set eşyaları parçalayan sunak, Glyph of Insight değişimi, echo takası, attribute değişimi, Unique reroll, LP rastgeleleştirme) maxUses değeri oyunun CalculateMaxUses sonucunun bu katı olur; karşılaşılan her istasyonda ve o an sahnede olanda geçerli (OnUsesChanged ile pencere güncellenir). Bedeller ve craft'ın kendisi oyununki; 1 oyunun kendisi.",
          current="currentValues.enchanteruses", doc="docs/player-conveniences.md")
     items[-1]["parameters"][0]["type"] = "integer"
     add("uniqueroll", "general", "Unique minimum roll", "number", "uniqueroll {value}", "session",
@@ -417,11 +417,12 @@ def controls():
         "Replace the selected forge item with a recovery backup. Combine a template, regular affixes (T1-T8, any of them T8, with a chosen or random roll) and up to 64 individual Unique/Set modifier lines. Mixed modifiers use one affix slot and require EpochPact plus workshop-recipes.txt on every installation; restore original gear before uninstalling.",
         params=[save_id, parameter("template_id", "integer", -1, 65535), parameter("affixes", "single_token"), parameter("perfect", "integer", 0, 1),parameter("modifiers","optional_single_token")],
         api="tools.build_backend.custom(save_id, template_id, affixes, perfect, modifiers='none')", requires=("loaded_actor",), doc="docs/build-controls.md")
-    add("craft_tiers", "crafting", "Change affix tiers", "button", "crafttiers {save_id} {tiers}", "game_save",
-        "Change the tiers of the affixes already on the item in the game's forge (T1-T8; any of them can be T8), without making a new item. Rolls and the rest of the item stay. Creates a recovery backup.",
-        params=[save_id, parameter("tiers", "single_token")], api="tools.build_backend.tiers(save_id, tiers)", requires=("loaded_actor",), doc="docs/build-controls.md")
     items[-1]["parameters"][2]["maximumLength"] = 160
     items[-1]["parameters"][4]["maximumLength"] = 2048
+    add("craft_tiers", "crafting", "Change affix tiers and values", "button", "crafttiers {save_id} {tiers}", "game_save",
+        "Change the tiers and values of the affixes already on the item in the game's forge (T1-T8, any of them T8; a value 0-100% of the tier's range, as ID:tier:value), without making a new item. The rest of the item stays. Creates a recovery backup.",
+        params=[save_id, parameter("tiers", "single_token")], api="tools.build_backend.tiers(save_id, tiers)", requires=("loaded_actor",), doc="docs/build-controls.md")
+    items[-1]["parameters"][1]["maximumLength"] = 200  # up to 16 changes of ID:tier:value
     add("item_lp_read", "crafting", "Load items with Legendary Potential", "read", "lpread", "read_only",
         "Read the Uniques in your inventory that can have Legendary Potential. Changes nothing.",
         requires=("loaded_actor",), doc="docs/player-conveniences.md")
@@ -445,11 +446,12 @@ def controls():
                 parameter("item_level", "integer", 1, 100), parameter("count", "integer", 1, 20)],
         requires=("loaded_actor",), doc="docs/player-conveniences.md")
     add("spawn_custom", "crafting", "Spawn with chosen affixes", "button", "spawncustom {save_id} {item} {affixes} {item_level} {count}", "actor",
-        "The game makes the chosen base item (gear, idol or idol altar) with the affixes you choose, each with its tier (any of them can be T8), and drops it next to your character. Up to seven affixes, item level 1-100, up to 20 at a time. Nothing is saved until you pick the items up.",
+        "The game makes the chosen base item (gear, idol or idol altar) with the affixes you choose, each with its tier (any of them can be T8), and drops it next to your character. Up to twelve affixes, item level 1-100, up to 20 at a time. Nothing is saved until you pick the items up.",
         params=[save_id, parameter("item", "single_token"), parameter("affixes", "single_token"),
                 parameter("item_level", "integer", 1, 100), parameter("count", "integer", 1, 20)],
         requires=("loaded_actor",), doc="docs/player-conveniences.md")
     items[-1]["parameters"][1]["maximumLength"] = 16
+    items[-1]["parameters"][2]["maximumLength"] = 160  # twelve ID:tier:roll affixes, as craft_custom
     add('map_minimapsize',"display",'Minimap size',"number","mapset minimapsize {value}","session",
         "Scale the corner minimap, including its frame. 1 is the game's size.",
         params=[parameter("value","number",0.5,2.5)],default=1,reset="mapset minimapsize 1",doc="docs/player-conveniences.md")
@@ -648,6 +650,13 @@ def controls():
         mult(id, "cof", label, cmd, high, description, f"tools.cof_backend.{function}(value)", current, "docs/cof.md", requires=("cof_member_to_enable",))
         if id == "cof_charge_multiplier":
             items[-1]["parameters"][0]["minimum"] = 0  # 0 stops prophecies
+        if id == "cof_reward_multiplier":
+            # charges a triggered prophecy spends: 0 the game's own (1-6 by its charges), n up to n, 100 all
+            add("cof_spend_charges", "cof", "Prophecy başına harcanan şarj", "number", "cofspend {value}", "session",
+                "Kehanet tetiklenince oyun birikmiş şarja göre 1-6 şarj harcar (3'ten 3, 11'den 4, 20'den 5, 30'dan 6) ve harcanan her şarj için ödülünü bir kez verir. 0 oyunun kendisi; n en fazla n şarj harcar (oyununkinden az değil); 100 hepsini harcar. Fazla şarjlar oyunun kendi ödül çağrısıyla harcanır, ödül adedi çarpanı onlara da uygulanır.",
+                params=[parameter("value", "integer", 0, 100)], default=0, reset="cofspend 0", response="json",
+                api="tools.cof_backend.spend_charges(value)", current="liveState.cofread.tuning.settings.spend",
+                requires=("cof_member_to_enable",), doc="docs/cof.md")
     for source, label in (("enemy", "Düşman çift eşya ihtimali (%)"), ("echo", "Normal Monolith çift eşya ihtimali (%)")):
         add("cof_double_" + source, "cof", label, "number", f"cofdouble {source} {{value}}", "session",
             "Ayar doğrudan yüzde; 0 etkisiz çift şans, reset normal rank bonusu. Echo: eşya ödülü, Tomb/Gold/XP istisnaları normal.",

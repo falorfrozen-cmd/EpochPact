@@ -286,7 +286,9 @@ int Overflow(void* self, void* item) {
     const auto c = Loaded();
     if (c.manager != self) return 0;
     const int type = Get<uint8_t>(item, Offset("ItemData", "itemType"));
-    if (type > 33 && type != 41) return 0;  // gear, idols and altars: the items a page's grid takes
+    // gear, idols and altars, and the Merchant's Guild bags (gold, glyph and other bags: ItemData.isBag, base type 108):
+    // the items a page's grid takes
+    if (type > 33 && type != 41 && !Value<bool>(Method(item, "isBag", 0), item)) return 0;
     Open(c);
     if (book.pending) return 0;
     void* inventory = Containers(c, kInventory)[0];

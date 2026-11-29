@@ -46,6 +46,17 @@ int main() {
     check(tuning::ChargeInput(3, 2.5, 1, 0) == 8, "charge input rounding");
     check(tuning::ChargeInput(0, 5, 1, 0) == 0 && tuning::ChargeInput(-5, 5, 1, 0) == -5, "charge losses unchanged");
     check(tuning::ChargeInput(INT32_MAX, 100, 200000, 100) <= 10737, "charge float and addition overflow bounded");
+    check(tuning::SpendCharges(0) && tuning::SpendCharges(6) && tuning::SpendCharges(100), "spent charges endpoints");
+    check(!tuning::SpendCharges(-1) && !tuning::SpendCharges(101) && !tuning::SpendCharges(2.5) &&
+          !tuning::SpendCharges(std::numeric_limits<double>::quiet_NaN()), "spent charges bounds");
+    check(tuning::ExtraCharges(10, 3, 7, 0) == 0, "spent charges off: the game's own");
+    check(tuning::ExtraCharges(10, 3, 7, 6) == 3, "spend up to six of ten");
+    check(tuning::ExtraCharges(10, 3, 7, 100) == 7, "spend all");
+    check(tuning::ExtraCharges(10, 3, 7, 2) == 0, "never fewer than the game");
+    check(tuning::ExtraCharges(40, 6, 34, 50) == 34, "a limit above the charges spends them all");
+    check(tuning::ExtraCharges(1, 1, 0, 100) == 0, "nothing left");
+    check(tuning::ExtraCharges(10, 3, 5, 100) == 0, "charges that do not add up are left alone");
+    check(tuning::ExtraCharges(10, 0, 10, 100) == 0, "nothing spent by the game: nothing more");
     check(tuning::ChargeInput(100, 100, 1, INT32_MAX) == 0, "full Int32 charge progress bounded");
     check(tuning::ChargeInput(10, 5, std::numeric_limits<double>::quiet_NaN(), 0) == 0, "invalid native charge coefficient cannot overflow");
     check(tuning::AffixContext(0) && tuning::AffixContext(4) && tuning::AffixContext(5), "normal encounter contexts supported");

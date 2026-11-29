@@ -468,6 +468,7 @@ std::string Preview() {
             if(!first) out<<','; first=false;
             int id=Get<uint16_t>(a,affixId);void* args[]{&id};void* data=Invoke(Method(catalog.Get(),"GetAffix",1),catalog.Get(),args);
             out << "{\"id\":" << id << ",\"tier\":" << (Get<uint8_t>(a,affixTier)+1) << ",\"sealed\":" << Get<int>(a,sealedType)
+                << ",\"value\":" << rules::ValuePercent(Get<uint8_t>(a,Offset("ItemAffix","affixRoll")))
                 << ",\"tiers\":" << (data?Entries(Get<void*>(data,Offset("AffixList.Affix","tiers"))).size():0)
                 << ",\"name\":" << Json(data?Text(Invoke(Method(data,"getAffixDisplayName",0),data)):std::string()) << '}';
         }
@@ -768,9 +769,10 @@ void* Verified(void* proposed,void* original) {
     if(Get<bool>(proposed,primordialFlag)!=Get<bool>(loaded.Get(),primordialFlag))throw std::runtime_error("the game changed the primordial state during round-trip; nothing was applied");
     return loaded.Get();
 }
-// The forge item's own affixes at new tiers: rolls, the template and the rest of the item stay. The game keeps
-// every T8 (tier index 7) as a sealed primordial affix (sealed type 2): a T8 is sealed so, one taken below T8
-// unsealed. Other sealed affixes (a sealed regular or corruption affix) keep their tier.
+// The forge item's own affixes at new tiers and, when asked, new values (ID:tier:value, value 0-100 = % of the tier's
+// range, the item's roll byte 0-255): the template and the rest of the item stay. The game keeps every T8 (tier index 7)
+// as a sealed primordial affix (sealed type 2): a T8 is sealed so, one taken below T8 unsealed. Other sealed affixes
+// (a sealed regular or corruption affix) keep their tier and their value.
 void* TierItem(void* original,const std::string& input) {
     if(!original||!Value<bool>(Method(original,"isEquipment",0),original)||Get<uint8_t>(original,itemType)>=25)throw std::runtime_error("select a normal equipment item in the game forge");
     const auto changes=rules::ParseTiers(input);
@@ -781,11 +783,12 @@ void* TierItem(void* original,const std::string& input) {
         void* found=nullptr;for(void* a:Entries(list))if(a&&Get<uint16_t>(a,affixId)==change.id){found=a;break;}
         if(!found)throw std::runtime_error("this affix is not on the forge item; refresh the selected item");
         const int sealed=Get<int>(found,sealedType);
-        if(sealed&&sealed!=kSealedPrimordial)throw std::runtime_error("a sealed affix keeps its tier");
+        if(sealed&&sealed!=kSealedPrimordial)throw std::runtime_error("a sealed affix keeps its tier and value");
         int id=change.id;void* args[]{&id};void* data=Invoke(Method(catalog.Get(),"GetAffix",1),catalog.Get(),args);
         if(!data||Entries(Get<void*>(data,Offset("AffixList.Affix","tiers"))).size()<static_cast<size_t>(change.tier))throw std::runtime_error("this affix has no T"+std::to_string(change.tier)+" in the game's catalog");
         *(static_cast<uint8_t*>(found)+affixTier)=static_cast<uint8_t>(change.tier-1);
         *reinterpret_cast<int*>(static_cast<char*>(found)+sealedType)=change.tier==rules::kPrimordialTier?kSealedPrimordial:0;
+        if(change.roll>=0)*(static_cast<uint8_t*>(found)+Offset("ItemAffix","affixRoll"))=rules::ValueByte(change.roll);
     }
     bool primordial=false;for(void* a:Entries(list))primordial|=a&&Get<int>(a,sealedType)==kSealedPrimordial;
     // A primordial item's rarity is what the game sets when it loads one: its affixes but one, at most 4 (a Rare

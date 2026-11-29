@@ -46,6 +46,7 @@
 #include "effects.hpp"
 #include "ingame_panel.hpp"
 #include "ipc_protocol.hpp"
+#include "dumper.hpp"
 #include <mutex>
 #ifdef EPOCHPACT_RESEARCH
 #include "research.hpp"
@@ -172,7 +173,7 @@ std::string Execute(const std::string& line) {
     if(cmd=="altarcheck"){long long count=0,level=0;
         if(args.size()==2&&statedit::Integer(args[0],1,100,&count)&&statedit::Integer(args[1],1,100,&level))return spawn::AltarCheck(static_cast<int>(count),static_cast<int>(level));
         return "{\"ok\":false,\"error\":\"use altarcheck count level\"}";}
-    if(cmd=="invaffixes")return args.empty()?spawn::InventoryAffixes():"{\"ok\":false,\"error\":\"invaffixes expects no arguments\"}";
+    if(cmd=="invaffixes")return args.empty()||(args.size()==1&&args[0]=="all")?spawn::InventoryAffixes(!args.empty()):"{\"ok\":false,\"error\":\"use invaffixes [all]\"}";
     if(cmd=="farspawn"){long long d=0;if(args.size()==1&&statedit::Integer(args[0],1,60,&d))return spawn::FarSpawn(static_cast<int>(d));return "{\"ok\":false,\"error\":\"use farspawn 1..60\"}";}
     if(cmd=="labelclick"){long long k=0;if(args.size()==1&&statedit::Integer(args[0],0,1,&k))return spawn::LabelClick(static_cast<int>(k));return "{\"ok\":false,\"error\":\"use labelclick 0|1\"}";}
     if(cmd=="droptest"){long long n=0,l=0;if(args.size()==2&&statedit::Integer(args[0],1,500,&n)&&statedit::Integer(args[1],1,100,&l))return spawn::DropTest(static_cast<int>(n),static_cast<int>(l));return "{\"ok\":false,\"error\":\"use droptest count level\"}";}
@@ -182,9 +183,14 @@ std::string Execute(const std::string& line) {
         if(args.size()==1&&statedit::Integer(args[0],0,100000,&amount))return spawn::BoneDrop(static_cast<int>(amount));
         return "{\"ok\":false,\"error\":\"use bonedrop amount\"}";}
     if(cmd=="methodrva")return args.size()==2?spawn::MethodRva(args[0],args[1]):"{\"ok\":false,\"error\":\"use methodrva [ns:]class name\"}";
-    if(cmd=="enchantercheck"){long long limit=0;
-        if(args.size()==1&&statedit::Integer(args[0],0,1,&limit))return enchanter::Check(static_cast<int>(limit));
-        return "{\"ok\":false,\"error\":\"use enchantercheck 0|1\"}";}
+    // The metadata dump of a new game build (dump.cs, methods.tsv, fields.tsv) into <game>\EpochPact\dump-meta.
+    if(cmd=="dumpmeta"){if(!args.empty())return "{\"ok\":false,\"error\":\"dumpmeta expects no arguments\"}";
+        il2cpp::Domain* domain=il2cpp::api().domain_get();
+        return domain&&RunDump(domain,PluginDir()+L"dump-meta\\")?"{\"ok\":true}":"{\"ok\":false,\"error\":\"dump failed, see core.log\"}";}
+    if(cmd=="enchantercheck"){long long limit=0,craft=3;
+        if((args.size()==1||args.size()==2)&&statedit::Integer(args[0],0,1,&limit)&&(args.size()==1||statedit::Integer(args[1],1,7,&craft)))
+            return enchanter::Check(static_cast<int>(limit),static_cast<int>(craft));
+        return "{\"ok\":false,\"error\":\"use enchantercheck 0|1 [crafting type 1-7]\"}";}
     if(cmd=="fpcheck"){long long count=0,level=0;
         if(args.size()==2&&statedit::Integer(args[0],1,200,&count)&&statedit::Integer(args[1],1,100,&level))return spawn::ForgingCheck(static_cast<int>(count),static_cast<int>(level));
         return "{\"ok\":false,\"error\":\"use fpcheck count level\"}";}
@@ -408,7 +414,7 @@ std::string Execute(const std::string& line) {
         if (args.size() == 2 && statedit::Integer(args[1], 2, 100, &level)) return progression::SetLevel(args[0], static_cast<int>(level));
         return "{\"ok\":false,\"error\":\"use setlevel save-id level-2-100\"}";
     }
-    if (cmd == "cofchargemult" || cmd == "cofrewardmult" || cmd == "cofexaltedmult" || cmd == "coft7mult" || cmd == "coflpmult" || cmd == "cofdouble" || cmd == "coflensmult") {
+    if (cmd == "cofchargemult" || cmd == "cofrewardmult" || cmd == "cofexaltedmult" || cmd == "coft7mult" || cmd == "coflpmult" || cmd == "cofdouble" || cmd == "coflensmult" || cmd == "cofspend") {
         const auto error = [](const char* text) { return "{\"ok\":false,\"error\":" + managed::Json(text) + "}"; };
         const bool named = cmd == "cofdouble" || cmd == "coflensmult";
         if (args.size() != (named ? 2u : 1u)) return error("expected CoF tuning value; double/lens also require a target");
@@ -417,7 +423,7 @@ std::string Execute(const std::string& line) {
             setting = args[0];
             if (cmd == "cofdouble" && setting != "enemy" && setting != "echo") return error("double target must be enemy or echo");
             if (cmd == "coflensmult" && setting != "celerity" && setting != "charity" && setting != "duplication") return error("lens target must be celerity, charity or duplication");
-        } else setting = cmd == "cofchargemult" ? "charge" : cmd == "cofrewardmult" ? "reward" : cmd == "cofexaltedmult" ? "exalted" : cmd == "coft7mult" ? "t7" : "lp";
+        } else setting = cmd == "cofchargemult" ? "charge" : cmd == "cofrewardmult" ? "reward" : cmd == "cofexaltedmult" ? "exalted" : cmd == "coft7mult" ? "t7" : cmd == "cofspend" ? "spend" : "lp";
         double value = 0;
         if (cmd == "cofdouble" && args[1] == "reset") value = -1;
         else if (!statedit::Number(args.back(), &value) || (cmd == "cofdouble" && value < 0)) return error("expected a finite CoF tuning value");
@@ -425,7 +431,7 @@ std::string Execute(const std::string& line) {
     }
     if (cmd == "cofread" || cmd == "cofjoin" || cmd == "cofrank" || cmd == "coffavor" || cmd == "cofreputation" ||
         cmd == "coflenses" || cmd == "cofprophecy" || cmd == "cofpreview" || cmd == "cofcharges" || cmd == "coffavormult" || cmd == "cofrepmult"
-#ifdef EPOCHPACT_RESEARCH
+#if defined(EPOCHPACT_RESEARCH) || defined(EPOCHPACT_TESTING)
         || cmd == "coftestgain" || cmd == "coftestgainrep" || cmd == "coftestrep" || cmd == "coftestotherrep" || cmd == "coftestspend" || cmd == "coftestcharge" || cmd == "coftestreward" || cmd == "coftestloot" || cmd == "coftestground"
 #endif
     ) {
@@ -458,7 +464,7 @@ std::string Execute(const std::string& line) {
             if (args.size() != 3 || !integer(args[1], value) || !integer(args[2], count)) return error("use cofcharges <offline id> <slot 0..3> <charges 0..99>");
             return cof::Charges(args[0], value, count);
         }
-#ifdef EPOCHPACT_RESEARCH
+#if defined(EPOCHPACT_RESEARCH) || defined(EPOCHPACT_TESTING)
         if (cmd == "coftestground") return args.size() == 1 ? cof::TestGround(args[0]) : error("ground probe expects isolated offline id");
         if (cmd == "coftestloot") {
             if (args.size() != 3 || !integer(args[2], value)) return error("loot probe expects isolated id, enemy/echo/lp and count");
@@ -474,7 +480,7 @@ std::string Execute(const std::string& line) {
         if (cmd == "cofrank") return cof::Rank(args[0], value);
         if (cmd == "coffavor") return cof::Favor(args[0], value);
         if (cmd == "cofreputation") return cof::Reputation(args[0], value);
-#ifdef EPOCHPACT_RESEARCH
+#if defined(EPOCHPACT_RESEARCH) || defined(EPOCHPACT_TESTING)
         if (cmd == "coftestrep" || cmd == "coftestotherrep") return cof::TestReputation(args[0], value, cmd == "coftestotherrep");
         if (cmd == "coftestspend") return cof::TestSpend(args[0], value);
         return cof::TestGain(args[0], value, cmd == "coftestgainrep");

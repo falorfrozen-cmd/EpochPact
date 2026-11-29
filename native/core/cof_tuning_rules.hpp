@@ -26,4 +26,14 @@ inline int ChargeInput(int amount, double multiplier, double factor, int progres
     return static_cast<int>(std::min(static_cast<double>(requested), bound));
 }
 inline bool AffixContext(int context) { return context == 0 || context == 4 || context == 5; }
+// Charges a triggered prophecy spends. The game spends 1-6 by the charges it has (1, 2, 3 from 3, 4 from 11, 5 from 20,
+// 6 from 30) and spawns its reward once for each charge spent. 0 keeps that; n spends up to n charges (never fewer than
+// the game itself); 100 spends all of them.
+inline bool SpendCharges(double value) { return std::isfinite(value) && value >= 0 && value <= 100 && value == std::floor(value); }
+// How many more charges to spend after the game spent `spent` of `before`, leaving `left`; never more than are left.
+inline int ExtraCharges(int before, int spent, int left, double setting) {
+    if (!(setting > 0) || spent <= 0 || left <= 0 || before - spent != left) return 0;
+    const int limit = setting >= 100 ? before : static_cast<int>(setting);
+    return std::max(0, std::min(std::min(before, limit) - spent, left));
+}
 }

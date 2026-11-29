@@ -1780,7 +1780,7 @@ std::string Test(const std::string& id,const std::string& action){
     if(action.rfind("visit-",0)==0){
         // A combat area for the damage session check; the waypoint request
         // queues its own main-thread job, so it is not nested in Run.
-        const auto permission=Run([=]{const auto c=Current(id);if(c.name!="EpFeedbackTest")throw std::runtime_error("Convenience checks require the isolated EpFeedbackTest character.");return std::string("{\"ok\":true}");});
+        const auto permission=Run([=]{const auto c=Current(id);if((c.name!="EpFeedbackTest"&&c.name!="EpFeatureTest"))throw std::runtime_error("Convenience checks require the isolated EpFeedbackTest character.");return std::string("{\"ok\":true}");});
         if(permission!="{\"ok\":true}")return permission;
         const auto result=statedit::Waypoints(action.substr(6),id);
         const bool ok=result.rfind("travel: normal waypoint transition requested",0)==0;
@@ -1802,7 +1802,7 @@ std::string Test(const std::string& id,const std::string& action){
         // Disposable test character only: the dead test character respawns as the game's own respawn does.
         void* actor=Invoke(M("PlayerFinder","getPlayerActor",0));if(!actor||!game::IsAlive(actor))throw std::runtime_error("No player actor.");
         void* tracker=Get<void*>(actor,F("Actor","characterDataTracker"));void* data=tracker?Get<void*>(tracker,F("CharacterDataTracker","charData")):nullptr;
-        if(!data||!Value<bool>(Method(data,"get_IsOffline",0),data)||Text(Get<void*>(data,F("CharacterData","<CharacterName>k__BackingField","LE.Data")))!="EpFeedbackTest")
+        if(!data||!Value<bool>(Method(data,"get_IsOffline",0),data)||(Text(Get<void*>(data,F("CharacterData","<CharacterName>k__BackingField","LE.Data")))!="EpFeedbackTest"&&Text(Get<void*>(data,F("CharacterData","<CharacterName>k__BackingField","LE.Data")))!="EpFeatureTest"))
             throw std::runtime_error("Convenience checks require the isolated EpFeedbackTest character.");
         void* health=Get<void*>(actor,F("Actor","health"));if(health&&Get<float>(health,F("BaseHealth","currentHealth"))>0)throw std::runtime_error("The test character is alive.");
         void* dying=Get<void*>(actor,F("Actor","dying"));if(!dying)throw std::runtime_error("Dying state unavailable.");
@@ -1810,7 +1810,7 @@ std::string Test(const std::string& id,const std::string& action){
         return std::string("{\"ok\":true,\"requested\":true}");
     });
     return Run([=]() -> std::string {
-    const auto c=Current(id);if(c.name!="EpFeedbackTest")throw std::runtime_error("Convenience checks require the isolated EpFeedbackTest character.");
+    const auto c=Current(id);if((c.name!="EpFeedbackTest"&&c.name!="EpFeatureTest"))throw std::runtime_error("Convenience checks require the isolated EpFeedbackTest character.");
     void* ui=Ui();
     if(action=="currency-max"||action=="currency-normal"||action=="currency-read"){
         void* gold=Get<void*>(c.actor,F("Actor","goldTracker"));
@@ -2570,9 +2570,12 @@ std::string Test(const std::string& id,const std::string& action){
         const int weaversWill=weaver?std::stoi(action.substr(affixDash+2)):-1;
         if(weaver&&(rarity!=7||weaversWill<1||weaversWill>255))throw std::runtime_error("use drop-item-<distance>-7-w<1..255>");
         if((rolledWeaver||anyUnique)&&rarity!=7)throw std::runtime_error("use drop-item-<distance>-7-ww or -7-any");
-        if(distance<1||distance>80||rarity<0||rarity>7||(typed&&(rarity==7||baseType<0||baseType>41)))throw std::runtime_error("Unsupported item fixture.");
+        // t108.<subtype>: a Merchant's Guild bag (gold, glyphs...) of that subtype
+        const auto typedDot=typed?action.find('.',affixDash+2):std::string::npos;
+        const int baseSub=typedDot==std::string::npos?0:std::stoi(action.substr(typedDot+1));
+        if(distance<1||distance>80||rarity<0||rarity>7||(typed&&(rarity==7||baseType<0||(baseType>41&&baseType!=108)||baseSub<0||baseSub>255)))throw std::runtime_error("Unsupported item fixture.");
         void* generator=Get<void*>(c.actor,F("Actor","generateItems"));if(!generator)throw std::runtime_error("Item generator unavailable.");
-        bool no=false,requireType=rolledWeaver;int level=rolledWeaver||anyUnique?50:20,location=0,type=rarity==7?-1:baseType,subtype=rarity==7?-1:0,sockets=0,unique=rarity==7&&!rolledWeaver&&!anyUnique?1:-1,lp=0,rank=0,legendaryType=rolledWeaver?1:0,corrupt=0;
+        bool no=false,requireType=rolledWeaver;int level=rolledWeaver||anyUnique?50:20,location=0,type=rarity==7?-1:baseType,subtype=rarity==7?-1:baseSub,sockets=0,unique=rarity==7&&!rolledWeaver&&!anyUnique?1:-1,lp=0,rank=0,legendaryType=rolledWeaver?1:0,corrupt=0;
         alignas(8) unsigned char faction[8]{},replacement[8]{},corruption[8]{},effectiveness[8]{},special[8]{},minSpecial[8]{},overrideLP[8]{};
         void* gen[]{&no,&level,&no,&location,&type,&subtype,&rarity,&sockets,&unique,&no,&lp,faction,&rank,&requireType,&legendaryType,&no,
             replacement,corruption,&corrupt,effectiveness,nullptr,nullptr,special,&no,minSpecial,overrideLP};
@@ -2587,6 +2590,8 @@ std::string Test(const std::string& id,const std::string& action){
         Vec3 at=Position(c.actor);at.x+=static_cast<float>(distance);bool sound=false;
         void* args[]{c.actor,item.Get(),&at,&sound};Invoke(M("GroundItemManager","dropItemForPlayer",4),manager,args);
         return "{\"ok\":true,\"distance\":"+std::to_string(distance)+",\"rarity\":"+std::to_string(rarity)+
+               ",\"itemType\":"+std::to_string(Get<uint8_t>(item.Get(),F("ItemData","itemType")))+",\"subType\":"+std::to_string(Get<uint16_t>(item.Get(),F("ItemData","subType")))+
+               ",\"bag\":"+Boolean(Value<bool>(Method(item.Get(),"isBag",0),item.Get()))+
                ",\"lp\":"+std::to_string(Get<uint8_t>(item.Get(),F("ItemData","legendaryPotential")))+",\"weaversWill\":"+std::to_string(Get<uint8_t>(item.Get(),F("ItemData","weaversWill")))+"}";
     }
     if(action=="woven-join"||action=="woven-read"){

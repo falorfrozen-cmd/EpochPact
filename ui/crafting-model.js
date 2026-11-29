@@ -28,7 +28,7 @@
   if(!data?.items?.length)return 'Load item choices before creating custom gear.';
   if(!['0','1'].includes(String(draft.perfect)))return 'Choose maximum or midpoint rolls.';
   if(draft.template_id!=='-1'&&!data.items.some(x=>String(x.id)===String(draft.template_id)))return 'Choose a template from the current item list.';
-  const affixes=draft.affixes||[],mods=draft.modifiers||[],limit=mods.length?6:7;
+  const affixes=draft.affixes||[],mods=draft.modifiers||[],limit=mods.length?6:12;
   if(new Set(affixes).size!==affixes.length||affixes.length>limit)return mods.length?`Choose at most ${limit} different affixes when adding extra effects.`:`Choose at most ${limit} different affixes.`;
   if(new Set(mods).size!==mods.length||mods.length>64)return 'Choose at most 64 different extra effects.';
   if(affixes.some(id=>!data.affixes?.some(x=>String(x.id)===String(id))))return 'An affix is no longer in the current game catalog. Review your selection.';
@@ -45,7 +45,7 @@
    if(s.roll!=='random'&&!(Number.isInteger(s.roll)&&s.roll>=1&&s.roll<=100))return 'Choose a roll from 1 to 100%, or Random.';
   }
   const currentRegular=forge?.affixes?.filter(x=>data.affixes?.some(a=>String(a.id)===String(x.id))).length??0;
-  if(mods.length&&!affixes.length&&currentRegular>6)return 'This item has seven affixes. Choose up to six affixes to leave room for extra effects.';
+  if(mods.length&&!affixes.length&&currentRegular>6)return 'This item has more than six affixes. Choose up to six affixes to leave room for extra effects.';
   return '';
  }
  // Each affix as ID:tier:roll (roll 1-100 or r for random).

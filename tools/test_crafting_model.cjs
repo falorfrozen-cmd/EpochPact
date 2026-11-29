@@ -15,7 +15,7 @@ test('a normal recipe uses seven affixes, a mixed recipe leaves its seventh slot
 });
 test('keeping current affixes includes the real normal-affix count and excludes an existing mixed recipe',()=>{
  const d={...C.defaults(),modifiers:['u0:0']};
- assert.match(C.problem(d,data,{affixes:data.affixes.slice(0,7)}),/seven affixes/);
+ assert.match(C.problem(d,data,{affixes:data.affixes.slice(0,7)}),/more than six affixes/);
  assert.equal(C.problem(d,data,{affixes:[...data.affixes.slice(0,6),{id:4000}]}),'');
  assert.equal(C.args(d).affixes,'keep');
 });

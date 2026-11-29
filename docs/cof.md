@@ -23,6 +23,7 @@ Kalıcı işlemlerde `cofread` çıktısındaki **yüklü** karakter kimliği ge
 | `cofrepmult <1–100>` | Pozitif CoF Reputation kazanımını çarpar; Favor kazanımı ve harcamasından gelen Reputation'a uygulanır. x1 hook'u kaldırır. Oturum ayarıdır. |
 | `cofchargemult <0–100>` | Prophecy şarj hızını tek başına belirler: 1 oyunun kendi hızı, 0 durdurur. Deneyim ve Favor çarpanları kehanetleri artık hızlandırmaz (kazanılan Favor çarpılır, kehanet ilerlemesi doğal Favor'a göre işler). Favor/Reputation bakiyesini değiştirmez. |
 | `cofrewardmult <1–25>` | Tamamlanan prophecy'nin normal eşya üretimindeki adedi artırır; ilave şarj harcamaz. |
+| `cofspend <0–100>` | Tetiklenen prophecy'nin harcadığı şarj: oyun birikmiş şarja göre 1-6 harcar (3'ten 3, 11'den 4, 20'den 5, 30'dan 6) ve her şarj için ödülünü bir kez verir. n en fazla n şarj harcar (oyununkinden az değil), 100 hepsini; 0 oyunun kendisi. Fazlası `ProphecySlot.TryTriggerReward` sonrasında oyunun `SpawnRewardForPlayer` çağrısıyla harcanır. |
 | `cofdouble enemy\|echo <0–100\|reset>` | Düşman veya normal Monolith echo eşya ödülünün çift gelme ihtimalini yüzde olarak ayarlar. `reset` normal rank bonusunu kullanır. |
 | `cofexaltedmult <1–100>` | Normal loot Exalted affix roll katsayısını ve mevcut Rare→Exalted şansını artırır. |
 | `coft7mult <1–100>` | Normal loot T7 roll katsayısını artırır; seviye/tier uygunluğu oyunda kalır. |

@@ -3315,7 +3315,7 @@
     {
       "id": "enchanteruses",
       "group": "general",
-      "label": "Woven Enchanter kullanım hakkı",
+      "label": "Woven Echo istasyonlarının kullanım hakkı",
       "widget": "number",
       "availability": "implemented",
       "commandTemplate": "enchanteruses {value}",
@@ -3332,7 +3332,7 @@
       "default": 1,
       "resetCommand": "enchanteruses 1",
       "lifetime": "session",
-      "description": "ZoneRestrictedCraftingManager (CraftingType IdolEnchantment) maxUses değeri oyunun CalculateMaxUses sonucunun bu katı olur; karşılaşılan her Woven Enchanter'da ve o an sahnede olanda geçerli (OnUsesChanged ile pencere güncellenir). Memory Amber bedeli ve craft'ın kendisi oyununki; 1 oyunun kendisi.",
+      "description": "Sınırlı kullanımlı her Woven Echo istasyonunun (ZoneRestrictedCraftingManager CraftingType 1-7: Woven Enchanter, set eşyaları parçalayan sunak, Glyph of Insight değişimi, echo takası, attribute değişimi, Unique reroll, LP rastgeleleştirme) maxUses değeri oyunun CalculateMaxUses sonucunun bu katı olur; karşılaşılan her istasyonda ve o an sahnede olanda geçerli (OnUsesChanged ile pencere güncellenir). Bedeller ve craft'ın kendisi oyununki; 1 oyunun kendisi.",
       "currentSource": "currentValues.enchanteruses",
       "requirements": [
         "offline"
@@ -4142,7 +4142,7 @@
     {
       "id": "craft_tiers",
       "group": "crafting",
-      "label": "Change affix tiers",
+      "label": "Change affix tiers and values",
       "widget": "button",
       "availability": "implemented",
       "commandTemplate": "crafttiers {save_id} {tiers}",
@@ -4156,13 +4156,14 @@
         },
         {
           "name": "tiers",
-          "type": "single_token"
+          "type": "single_token",
+          "maximumLength": 200
         }
       ],
       "default": null,
       "resetCommand": null,
       "lifetime": "game_save",
-      "description": "Change the tiers of the affixes already on the item in the game's forge (T1-T8; any of them can be T8), without making a new item. Rolls and the rest of the item stay. Creates a recovery backup.",
+      "description": "Change the tiers and values of the affixes already on the item in the game's forge (T1-T8, any of them T8; a value 0-100% of the tier's range, as ID:tier:value), without making a new item. The rest of the item stays. Creates a recovery backup.",
       "currentSource": null,
       "requirements": [
         "offline",
@@ -4321,7 +4322,8 @@
         },
         {
           "name": "affixes",
-          "type": "single_token"
+          "type": "single_token",
+          "maximumLength": 160
         },
         {
           "name": "item_level",
@@ -4339,7 +4341,7 @@
       "default": null,
       "resetCommand": null,
       "lifetime": "actor",
-      "description": "The game makes the chosen base item (gear, idol or idol altar) with the affixes you choose, each with its tier (any of them can be T8), and drops it next to your character. Up to seven affixes, item level 1-100, up to 20 at a time. Nothing is saved until you pick the items up.",
+      "description": "The game makes the chosen base item (gear, idol or idol altar) with the affixes you choose, each with its tier (any of them can be T8), and drops it next to your character. Up to twelve affixes, item level 1-100, up to 20 at a time. Nothing is saved until you pick the items up.",
       "currentSource": null,
       "requirements": [
         "offline",
@@ -6199,6 +6201,34 @@
       "lifetime": "session",
       "description": "Normal spawn başına temel adet üst sınırı 250; rank12/Duplication birleşir; ek şarj tüketmez.",
       "currentSource": "liveState.cofread.tuning.settings.reward",
+      "requirements": [
+        "offline",
+        "cof_member_to_enable"
+      ],
+      "documentation": "docs/cof.md"
+    },
+    {
+      "id": "cof_spend_charges",
+      "group": "cof",
+      "label": "Prophecy başına harcanan şarj",
+      "widget": "number",
+      "availability": "implemented",
+      "commandTemplate": "cofspend {value}",
+      "pythonApi": "tools.cof_backend.spend_charges(value)",
+      "responseFormat": "json",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        }
+      ],
+      "default": 0,
+      "resetCommand": "cofspend 0",
+      "lifetime": "session",
+      "description": "Kehanet tetiklenince oyun birikmiş şarja göre 1-6 şarj harcar (3'ten 3, 11'den 4, 20'den 5, 30'dan 6) ve harcanan her şarj için ödülünü bir kez verir. 0 oyunun kendisi; n en fazla n şarj harcar (oyununkinden az değil); 100 hepsini harcar. Fazla şarjlar oyunun kendi ödül çağrısıyla harcanır, ödül adedi çarpanı onlara da uygulanır.",
+      "currentSource": "liveState.cofread.tuning.settings.spend",
       "requirements": [
         "offline",
         "cof_member_to_enable"
@@ -35511,7 +35541,7 @@
     ]
   },
   "counts": {
-    "controls": 241,
+    "controls": 242,
     "properties": 134,
     "statAliases": 72,
     "sheetRows": 206,

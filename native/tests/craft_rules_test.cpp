@@ -27,13 +27,19 @@ int main() {
         const auto tiers=ParseTiers("12:8,345:1");
         check(tiers.size()==2 && tiers[0].id==12 && tiers[0].tier==8 && tiers[1].id==345 && tiers[1].tier==1,"tier changes");
         bool threw=false;
-        for(const char* bad:{"","none","12","12:0","12:9","12:8,12:7","x:3","12:3:50"}){
+        for(const char* bad:{"","none","12","12:0","12:9","12:8,12:7","x:3","12:3:101","12:3:x","12:3:","12:3:-1"}){
             try{ParseTiers(bad);}catch(const std::runtime_error&){threw=true;continue;}
             threw=false;break;
         }
         check(threw,"bad tier changes are refused");
+        const auto values=ParseTiers("12:3:50,345:8:0,7:5:100");
+        check(values.size()==3 && values[0].tier==3 && values[0].roll==50 && values[1].roll==0 && values[2].roll==100,"tier and value changes");
+        check(tiers[0].roll==-1 && tiers[1].roll==-1,"a tier change alone keeps the value");
+        check(ValueByte(0)==0 && ValueByte(100)==255 && ValueByte(50)==128,"values as roll bytes");
+        check(ValuePercent(0)==0 && ValuePercent(255)==100 && ValuePercent(128)==50 && ValuePercent(ValueByte(37))==37,"roll bytes as values");
     }
-    refused("1,2,3,4,5,6,7,8","eight affixes are refused");
+    check(ParseAffixes("1,2,3,4,5,6,7,8,9,10,11,12").size()==12,"twelve affixes");
+    refused("1,2,3,4,5,6,7,8,9,10,11,12,13","thirteen affixes are refused");
     refused("4,4","the same affix twice is refused");
     refused("4:3:10,4:5:10","the same affix with two tiers is refused");
     check(ParseAffixes("1:8:100,2:8:r,3:8:50,4:8:1,5:8:100,6:8:100,7:8:100").size()==7,"seven T8 affixes");

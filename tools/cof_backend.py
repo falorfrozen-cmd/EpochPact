@@ -93,6 +93,11 @@ def reward_multiplier(value: float) -> dict:
     return progression.request(f"cofrewardmult {formatted}")
 
 
+def spend_charges(value: int) -> dict:
+    """Charges a triggered prophecy spends: 0 the game's own (1-6), n up to n, 100 all of them."""
+    return progression.request(f"cofspend {_integer(value, 0, 100)}")
+
+
 def double_drop_chance(source: str, percent: float | None) -> dict:
     if source not in ("enemy", "echo"):
         raise ValueError("Çift drop kaynağı enemy veya echo olmalı.")

@@ -165,7 +165,7 @@ std::string Problem(const Draft& d, const Catalog* data, const JValue* forge) { 
     if (!data || data->items.empty()) return "Load item choices before creating custom gear.";
     if (d.perfect != "0" && d.perfect != "1") return "Choose maximum or midpoint rolls.";
     if (d.templateId != "-1" && !data->itemAt.count(d.templateId)) return "Choose a template from the current item list.";
-    const size_t limit = d.modifiers.empty() ? 7 : 6;
+    const size_t limit = d.modifiers.empty() ? 12 : 6;
     if (std::set<std::string>(d.affixes.begin(), d.affixes.end()).size() != d.affixes.size() || d.affixes.size() > limit)
         return d.modifiers.empty() ? Fmt("Choose at most {0} different affixes.", {std::to_string(limit)})
                                    : Fmt("Choose at most {0} different affixes when adding extra effects.", {std::to_string(limit)});
@@ -184,7 +184,7 @@ std::string Problem(const Draft& d, const Catalog* data, const JValue* forge) { 
     int currentRegular = 0;
     if (forge && (*forge)["affixes"].IsArray())
         for (const auto& a : (*forge)["affixes"].items) currentRegular += data->affixAt.count(IdOf(a.Find("id"))) > 0;
-    if (!d.modifiers.empty() && d.affixes.empty() && currentRegular > 6) return "This item has seven affixes. Choose up to six affixes to leave room for extra effects.";
+    if (!d.modifiers.empty() && d.affixes.empty() && currentRegular > 6) return "This item has more than six affixes. Choose up to six affixes to leave room for extra effects.";
     return "";
 }
 struct Summary { std::string templ, affixes, effects, rolls; };
@@ -921,7 +921,7 @@ void MakeAffixHead(Section& s) {
         const Ctx in = Block(c);
         float y = StepHead(in, 0, "3", Tr("Choose T7 affixes"));
         y += StepText(in, y, Fmt("Click to add or remove an affix. Choose up to {0}; leave all unchecked to keep the item\xE2\x80\x99s current affixes.",
-                                 {W().draft.modifiers.empty() ? "7" : "6"})) + 14;
+                                 {W().draft.modifiers.empty() ? "12" : "6"})) + 14;
         // .craft-step>label (block, margin 14px 0): its line, the search
         const float lh = FieldLabelText(in, kPanelPad, y, kPanelInner, Tr("Find an affix"));
         const float h = SearchInput(in, y + lh, kPanelInner, W().filters[1], Tr("Search health, damage, resistance..."), [](const std::string& t) {
@@ -1294,14 +1294,18 @@ void MakeReview(Section& s) {
 //   spawn_head     title, Load / Refresh item list, the search and the type buttons
 //   spawn_list     the matching items, live while typing; a click chooses one
 //   spawn_options  the chosen item, only the options that apply to it, Spawn
-// ------------------------------------------------------------------- Change affix tiers (crafttiers)
-// The forge item's affixes (the forge preview), a tier select for each; a sealed regular or corruption affix keeps its
-// tier (sealed 2 is the game's T8). Its own panel below Custom Items.
+// ------------------------------------------------------------------- Change affix tiers and values (crafttiers)
+// The forge item's affixes (the forge preview), a tier select and a value select (0-100 % of the tier's range) for each;
+// a sealed regular or corruption affix keeps its tier and value (sealed 2 is the game's T8). Its own panel below Custom Items.
 std::map<std::string, int>& TierDraft() {
     static std::map<std::string, int> m;
     return m;
 }
-struct TierRow { std::string id, name; int tier = 1, tiers = 7; bool editable = true; };
+std::map<std::string, int>& ValueDraft() {
+    static std::map<std::string, int> m;
+    return m;
+}
+struct TierRow { std::string id, name; int tier = 1, tiers = 7, value = -1; bool editable = true; };
 std::vector<TierRow> TierRows() {
     std::vector<TierRow> rows;
     const JValue* f = Forge();
@@ -1312,6 +1316,7 @@ std::vector<TierRow> TierRows() {
         r.name = Clean(a["name"].Str(r.id));
         r.tier = static_cast<int>(a["tier"].Num(1));
         r.tiers = std::max(r.tier, std::min(8, static_cast<int>(a["tiers"].Num(7))));
+        r.value = static_cast<int>(a["value"].Num(-1));
         const int sealed = static_cast<int>(a["sealed"].Num(0));
         r.editable = sealed == 0 || sealed == 2;
         rows.push_back(std::move(r));
@@ -1321,22 +1326,27 @@ std::vector<TierRow> TierRows() {
 std::string TierSpec() {
     std::string out;
     for (const auto& r : TierRows()) {
+        if (!r.editable) continue;
         const auto it = TierDraft().find(r.id);
-        if (r.editable && it != TierDraft().end() && it->second != r.tier) out += (out.empty() ? "" : ",") + r.id + ":" + std::to_string(it->second);
+        const auto v = ValueDraft().find(r.id);
+        const int tier = it != TierDraft().end() ? it->second : r.tier;
+        const bool value = v != ValueDraft().end() && v->second != r.value;
+        if (tier == r.tier && !value) continue;
+        out += (out.empty() ? "" : ",") + r.id + ":" + std::to_string(tier) + (value ? ":" + std::to_string(v->second) : "");
     }
     return out;
 }
 std::string TiersShown() {
     const JValue* f = Forge();
     std::string s = f ? IdOf(f->Path("player.id")) : "";
-    for (const auto& r : TierRows()) s += "|" + r.id + ":" + std::to_string(r.tier) + (r.editable ? "" : "s");
+    for (const auto& r : TierRows()) s += "|" + r.id + ":" + std::to_string(r.tier) + ":" + std::to_string(r.value) + (r.editable ? "" : "s");
     return s;
 }
 std::string TiersReason() {
     std::string reason;
     if (!Eligible(&reason)) return reason;
     if (TierRows().empty()) return Tr("Put an equipment item in the game's forge, then refresh the selected item.");
-    if (TierSpec().empty()) return Tr("Choose a new tier for an affix.");
+    if (TierSpec().empty()) return Tr("Choose a new tier or value for an affix.");
     return "";
 }
 void ApplyTiers() {
@@ -1347,12 +1357,12 @@ void ApplyTiers() {
     run.command = "crafttiers {save_id} " + TierSpec();
     run.expectId = forge ? IdOf(forge->Path("player.id")) : "";
     const std::string name = forge ? (*forge)["player"]["name"].Str() : "";
-    run.confirmTitle = Tr("Change these affix tiers?");
+    run.confirmTitle = Tr("Change these affixes?");
     run.confirmMessage = Fmt("Character: {0}", {name.empty() ? Tr("Loaded offline character") : name}) + "\n" +
-                         Tr("Changes only the tiers of the item in the game\xE2\x80\x99s forge. A recovery backup is created.");
-    run.success = [](const JValue&) { return Tr("Affix tiers changed."); };
+                         Tr("Changes only the tiers and values of the affixes on the item in the game\xE2\x80\x99s forge. A recovery backup is created.");
+    run.success = [](const JValue&) { return Tr("Affixes changed."); };
     run.reread = {"craftread"};
-    run.done = [](const JValue&) { TierDraft().clear(); };
+    run.done = [](const JValue&) { TierDraft().clear(); ValueDraft().clear(); };
     RunAction(run);
 }
 void MakeTiers(Section& s) {
@@ -1367,19 +1377,20 @@ void MakeTiers(Section& s) {
         Button load = AddButton(in, kPanelPad + kPanelInner, kPanelPad, Tr("Refresh selected item"), Look::Normal, [] { Read("craftread"); }, true, "tiers-refresh");
         const float row = std::max(lh, load.h);
         PlaceButton(in, load, kPanelPad + kPanelInner - load.w, kPanelPad + (row - load.h) / 2);
-        TextBox(in.parent, "Title", kPanelPad, kPanelPad + (row - lh) / 2, kPanelInner - load.w - 15, lh, h2, Tr("Change affix tiers"));
+        TextBox(in.parent, "Title", kPanelPad, kPanelPad + (row - lh) / 2, kPanelInner - load.w - 15, lh, h2, Tr("Change affix tiers and values"));
         float y = kPanelPad + row + 16;
         y += Muted(in.parent, kPanelPad, y, kPanelInner,
-                   Tr("Change the tiers of the affixes already on the item in the game\xE2\x80\x99s forge, without making a new item. Rolls and the rest of the item stay, "
+                   Tr("Change the tiers and values of the affixes already on the item in the game\xE2\x80\x99s forge, without making a new item. "
+                      "A value is where the affix rolls in its tier\xE2\x80\x99s range: 0% the lowest, 100% the highest. The rest of the item stays, "
                       "and any affix can be T8. A recovery backup is created.")) + 16;
         const auto rows = TierRows();
         if (rows.empty()) y += StepText(in, y, Tr("Waiting for an equipment item in the game\xE2\x80\x99s forge.")) + 14;
-        const std::string tierText = Tr("Tier");
+        const std::string tierText = Tr("Tier"), valueText = Tr("Value");
         for (const auto& r : rows) {
             const float rowH = 27.6f + 12 + 2, cy = y + 1 + 6;
             Fill(in.parent, "Affix row", kPanelPad, y, kPanelInner, rowH, Hex("#0a121080"), 3);
             Outline(in.parent, "Affix row border", kPanelPad, y, kPanelInner, rowH, C("line"), 3);
-            TextBox(in.parent, "Affix name", kPanelPad + 9, cy, kPanelInner - 220, 27.6f, Style{Face::Body, 12, C("ink"), 0, 0, kLeft}, Tr(r.name));
+            TextBox(in.parent, "Affix name", kPanelPad + 9, cy, kPanelInner - 360, 27.6f, Style{Face::Body, 12, C("ink"), 0, 0, kLeft}, Tr(r.name));
             if (!r.editable) {
                 TextBox(in.parent, "Sealed", kPanelPad + kPanelInner - 200, cy, 191, 27.6f, Style{Face::Body, 11, C("muted"), 0, 0, kLeft},
                         Tr("Sealed") + " \xC2\xB7 T" + std::to_string(r.tier));
@@ -1398,13 +1409,32 @@ void MakeTiers(Section& s) {
                         Rebuild(sid);
                     });
                 });
+                // the value: 0-100 % of the tier's range in steps of 10, the affix's own value first
+                const auto vt = ValueDraft().find(r.id);
+                const int value = vt != ValueDraft().end() ? vt->second : r.value;
+                std::vector<std::string> values;
+                std::vector<int> numbers;
+                if (r.value >= 0 && r.value % 10) { values.push_back(std::to_string(r.value) + "%"); numbers.push_back(r.value); }
+                for (int v = 0; v <= 100; v += 10) { values.push_back(std::to_string(v) + "%"); numbers.push_back(v); }
+                int at = 0;
+                for (size_t i = 0; i < numbers.size(); ++i) if (numbers[i] == value) at = static_cast<int>(i);
+                const float valW = 70, vx = sx - 6 - labelW - 14 - valW;
+                const float valueLabelW = std::ceil(TextAdvance(Face::Body, 11, valueText)) + 4;
+                TextBox(in.parent, "Value", vx - 6 - valueLabelW, cy, valueLabelW, 27.6f, Style{Face::Body, 11, C("muted"), 0, 0, kLeft}, valueText);
+                SelectBox(in, vx, sy, valW, 26, 11, value >= 0 ? std::to_string(value) + "%" : "-", "tiers-value#" + id,
+                          [in, vx, sy, valW, values, numbers, at, id, sid] {
+                    OpenBelow(in, vx, sy, valW, 26, values, at, [numbers, id, sid](int i) {
+                        ValueDraft()[id] = numbers[static_cast<size_t>(i)];
+                        Rebuild(sid);
+                    });
+                });
             }
             y += rowH + 8;
         }
         y += 10;
         const std::string reason = TiersReason();
         if (!reason.empty() && !rows.empty()) y += StepText(in, y, reason) + 12;
-        Button b = AddButton(in, kPanelPad + kPanelInner, y, Tr("Apply tiers"), Look::Primary, [] { ApplyTiers(); }, true, "craft_tiers");
+        Button b = AddButton(in, kPanelPad + kPanelInner, y, Tr("Apply changes"), Look::Primary, [] { ApplyTiers(); }, true, "craft_tiers");
         if (!reason.empty()) SetEnabled(in, b, false);
         const float h = y + b.h + kPanelPad;
         ClosePanel(p, kPanelW, h);
@@ -1413,6 +1443,7 @@ void MakeTiers(Section& s) {
     s.onData = [](Section& sec, const std::string&) {
         if (sec.state["shown"] == TiersShown()) return;
         TierDraft().clear();
+        ValueDraft().clear();
         Rebuild(sec.id);
     };
 }
@@ -1886,7 +1917,7 @@ void MakeSpawnList(Section& s) {
 }
 
 // 3. the chosen item and only the options that apply to it, then Spawn
-// Spawn with chosen affixes: for a base item, up to seven of the affixes it rolls (lootread rollsOn, and for an Omen
+// Spawn with chosen affixes: for a base item, up to twelve of the affixes it rolls (lootread rollsOn, and for an Omen
 // idol the affixes of its subtype group, lootread groups), each with its tier; the search and the list in two
 // sections, so typing rebuilds only the list.
 struct SpawnAffix { int id = 0, tiers = 1; std::string name, lower, classes; };
@@ -1944,7 +1975,7 @@ void MakeSpawnAffixHead(Section& s) {
         Solid(in.parent, "Divider", kPanelPad, y, kPanelInner, 1, C("line"));
         y += 1 + 20;
         y += FieldLabelText(in, kPanelPad, y, kPanelInner, Tr("Affixes (optional)")) + 4;
-        y += StepText(in, y, Tr("Leave empty for the game's own roll. Choose up to seven of the affixes this item rolls; each has its own tier, and any of them can be T8. With chosen affixes, Rarity does not apply.")) + 10;
+        y += StepText(in, y, Tr("Leave empty for the game's own roll. Choose up to twelve of the affixes this item rolls; each has its own tier, and any of them can be T8. With chosen affixes, Rarity does not apply.")) + 10;
         y += SearchInput(in, y, kPanelInner, SP().affixFilter, Tr("Search health, damage, resistance..."),
                          [](const std::string& t) {
                              SP().affixFilter = t;
@@ -1986,7 +2017,7 @@ void MakeSpawnAffixList(Section& s) {
             float h = 0;
             const int id = a.id, top = a.tiers;
             x += ChipButton(in, x, y, kPanelInner - (x - kPanelPad), 10, 6, text, "spawn-affix#" + std::to_string(id), [id, top, sid] {
-                     if (SP().affixes.size() >= 7) { Toast(Tr("Choose up to seven affixes."), true); return; }
+                     if (SP().affixes.size() >= 12) { Toast(Tr("Choose up to twelve affixes."), true); return; }
                      SP().affixes.push_back({id, top});
                      Rebuild(sid);
                  }, &h) + 8;
