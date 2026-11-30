@@ -84,12 +84,26 @@ void Ensure(){
         Field(list.Get(),"multiAffixes",array.Get());void* nil=nullptr;Field(list.Get(),"allAffixes",nil);installed.insert(id);
     }
 }
+// The game's own rule for which end of a Unique line's range is the better one (ItemData.MaxRollIsBest): for some
+// lines ("less damage over time taken while you have haste", a lower mana cost) it is the value at the minimum roll.
+bool MaxRollIsBest(void* mod,const char* cls){
+    static const game::MethodRef rule=game::FindMethod("LE.dll","","ItemData","MaxRollIsBest",5);
+    if(!rule)throw std::runtime_error("the game's best-roll rule is unavailable in this game version");
+    float low=Get<float>(mod,Offset(cls,"value")),high=Get<float>(mod,Offset(cls,"maxValue"));
+    uint8_t property=Get<uint8_t>(mod,Offset(cls,"property")),special=Get<uint8_t>(mod,Offset(cls,"specialTag"));int tags=Get<int>(mod,Offset(cls,"tags"));
+    void* args[]{&low,&high,&property,&tags,&special};return Value<bool>(rule,nullptr,args);
+}
 std::string Catalog(){return Run([]{
     RequireSession(4);std::ostringstream out;out<<"{\"ok\":true,\"modifiers\":[";bool comma=false;
     auto emit=[&](void* mod,const std::string& id,const std::string& source){const char* cls=il2cpp::api().class_get_name(il2cpp::api().object_get_class(mod));
         int mode=Get<int>(mod,Offset(cls,"type"));if(mode<0||mode>2)return;
-        if(comma)out<<',';comma=true;out<<"{\"id\":"<<Json(id)<<",\"source\":"<<Json(source)<<",\"property\":"<<int(Get<uint8_t>(mod,Offset(cls,"property")))<<",\"tags\":"<<Get<int>(mod,Offset(cls,"tags"))<<",\"special\":"<<int(Get<uint8_t>(mod,Offset(cls,"specialTag")))<<",\"extra\":"<<Get<int>(mod,Offset(cls,"extraTag"))<<",\"mode\":"<<mode<<",\"value\":"<<Get<float>(mod,Offset(cls,"value"));
-        const auto* max=il2cpp::api().class_get_field_from_name(il2cpp::api().object_get_class(mod),"maxValue");const auto* roll=il2cpp::api().class_get_field_from_name(il2cpp::api().object_get_class(mod),"canRoll");float v=Get<float>(mod,Offset(cls,"value"));if(max&&roll&&Get<bool>(mod,il2cpp::api().field_get_offset(roll)))v=Get<float>(mod,il2cpp::api().field_get_offset(max));out<<",\"maximum\":"<<v<<'}';};
+        // "value" is the line's worst end and "maximum" its best, the value maximum roll quality gives (the midpoint is
+        // the same either way); a line without a range has one value.
+        const auto* max=il2cpp::api().class_get_field_from_name(il2cpp::api().object_get_class(mod),"maxValue");const auto* roll=il2cpp::api().class_get_field_from_name(il2cpp::api().object_get_class(mod),"canRoll");
+        float worst=Get<float>(mod,Offset(cls,"value")),best=worst;bool rolls=false,maxBest=true;
+        if(max&&roll&&Get<bool>(mod,il2cpp::api().field_get_offset(roll))){rolls=true;best=Get<float>(mod,il2cpp::api().field_get_offset(max));maxBest=MaxRollIsBest(mod,cls);if(!maxBest)std::swap(worst,best);}
+        if(comma)out<<',';comma=true;out<<"{\"id\":"<<Json(id)<<",\"source\":"<<Json(source)<<",\"property\":"<<int(Get<uint8_t>(mod,Offset(cls,"property")))<<",\"tags\":"<<Get<int>(mod,Offset(cls,"tags"))<<",\"special\":"<<int(Get<uint8_t>(mod,Offset(cls,"specialTag")))<<",\"extra\":"<<Get<int>(mod,Offset(cls,"extraTag"))<<",\"mode\":"<<mode<<",\"value\":"<<worst<<",\"maximum\":"<<best;
+        if(rolls)out<<",\"maxRollIsBest\":"<<(maxBest?"true":"false")<<",\"roll\":"<<int(Get<uint8_t>(mod,Offset(cls,"rollID")));out<<'}';};
     Root unique(Invoke(game::FindMethod("LE.dll","","UniqueList","get",0)));for(void* entry:Entries(Get<void*>(unique.Get(),Offset("UniqueList","uniques")))){if(!entry||Get<bool>(entry,Offset("UniqueList.Entry","hideFromPlayers")))continue;
         const int id=Get<uint16_t>(entry,Offset("UniqueList.Entry","uniqueID"));const auto name=Text(Get<void*>(entry,Offset("UniqueList.Entry","name")));auto mods=Entries(Get<void*>(entry,Offset("UniqueList.Entry","mods")));for(size_t i=0;i<mods.size();++i)if(mods[i])emit(mods[i],"u"+std::to_string(id)+":"+std::to_string(i),name);}
     Root sets(game::StaticObject(game::FindStaticField("LE.dll","","SetBonusesList","instance")));for(void* entry:Entries(Get<void*>(sets.Get(),Offset("SetBonusesList","entries")))){if(!entry)continue;const int id=Get<uint8_t>(entry,Offset("SetBonusesList.Entry","setID"));auto mods=Entries(Get<void*>(entry,Offset("SetBonusesList.Entry","mods")));for(size_t i=0;i<mods.size();++i)if(mods[i])emit(mods[i],"s"+std::to_string(id)+":"+std::to_string(i),Text(Get<void*>(entry,Offset("SetBonusesList.Entry","setName"))));}
@@ -112,14 +126,16 @@ int Recipe(const std::string& input,bool perfect,float baseEffect){
         const auto values=Entries(Get<void*>(entry.Get(),Offset(ec,"mods")));if(index>=static_cast<int>(values.size())||!values[index])throw std::runtime_error("modifier selection no longer exists");void* source=values[index];const char* mc=token[0]=='u'?"UniqueItemMod":"SetBonus";
         Mod m{Get<uint8_t>(source,Offset(mc,"property")),Get<int>(source,Offset(mc,"tags")),Get<uint8_t>(source,Offset(mc,"specialTag")),Get<int>(source,Offset(mc,"extraTag")),Get<int>(source,Offset(mc,"type")),Get<float>(source,Offset(mc,"value"))};
         if(m.mode<0||m.mode>2||!std::isfinite(m.value))throw std::runtime_error("modifier mode is not supported by native affixes");
-        if(token[0]=='u'&&Get<bool>(source,Offset(mc,"canRoll"))){const auto maximum=Get<float>(source,Offset(mc,"maxValue"));if(!std::isfinite(maximum))throw std::runtime_error("invalid modifier range");m.value=perfect?maximum:(m.value+maximum)*.5f;}
+        if(token[0]=='u'&&Get<bool>(source,Offset(mc,"canRoll"))){const auto maximum=Get<float>(source,Offset(mc,"maxValue"));if(!std::isfinite(maximum))throw std::runtime_error("invalid modifier range");m.value=perfect?(MaxRollIsBest(source,mc)?maximum:m.value):(m.value+maximum)*.5f;}
         // Unique/Set lines are absolute values; normal affixes additionally use
         // the base equipment's affix factor. Normalize it once in this immutable
         // recipe so the final native contribution equals the selected value.
         m.value/=baseEffect;if(!std::isfinite(m.value))throw std::runtime_error("modifier value exceeds native range");mods.push_back(m);
     }
     if(mods.empty())throw std::runtime_error("choose modifier lines");std::ostringstream scale;scale<<std::setprecision(9)<<baseEffect;
-    std::string key=(perfect?"max:":"mid:")+scale.str()+":";for(auto& t:tokens)key+=t+",";
+    // "best:" since 0.1.2-dev.72 (maximum quality = each line's best end); older "max:" recipes took the highest end of
+    // every line and stay as they are for the items made with them.
+    std::string key=(perfect?"best:":"mid:")+scale.str()+":";for(auto& t:tokens)key+=t+",";
     for(auto& [id,r]:recipes)if(r.key==key)return id;
     Root list(Invoke(game::FindMethod("LE.dll","","AffixList","get",0)));
     // Native v6 packs the ID into twelve bits (a nibble plus a byte).

@@ -534,6 +534,7 @@ function showSettingHelp(id){
 }
 // Newest first; a new release adds its row at the top, here and in tools/ingame_pages.py WHATS_NEW.
 const whatsNew=[
+ {title:"v0.1.2-dev.72",ids:[],text:"Custom Items: maximum roll quality now gives every Unique line its best value, also the lines where the game's best is the low end of the range (Advent of the Erased: 35% less damage over time taken, Hand of Judgement: -12 mana cost).",links:["crafting"]},
  {title:"v0.1.2-dev.71",ids:["enchanteruses", "cof_spend_charges"],text:"Crafting: change affix values (0-100%) as well as tiers. Custom Items and Spawn Items take up to twelve affixes. Woven Echo station uses now count for every echo station, the altar that shatters set items too. Bags go to your next inventory page when the page is full. Circle of Fortune: choose how many charges a prophecy spends. Works with the 29 November game update.",links:["crafting", "general", "inventory", "cof"]},
  {title:"v0.1.2-dev.70",ids:["build_skillpoints"],text:"Skill points: bonus points from the skill point multiplier are no longer taken back after you restart the game. The multiplier you last set is remembered (Skills page).",links:["skills"]},
  {title:"v0.1.2-dev.69",ids:[],text:"Simplified Chinese: EpochPact in 简体中文, in the desktop app and the F6 window (Settings page). Hideout editor and settings texts that were still in English are now translated into Turkish, Russian and Chinese.",links:["settings"]},

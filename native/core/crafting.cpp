@@ -736,6 +736,21 @@ void* CustomItem(void* original,int templateId,const std::string& input,bool per
         // including unused slots. A shorter array cannot be saved or reloaded.
         uintptr_t length=8;for(void* mod:Entries(Get<void*>(entry.Get(),Offset("UniqueList.Entry","mods"))))if(mod&&Get<bool>(mod,Offset("UniqueItemMod","canRoll"))&&Get<uint8_t>(mod,Offset("UniqueItemMod","rollID"))>=length)throw std::runtime_error("template roll layout exceeds the native item format");
         Root rolls(il2cpp::api().array_new(game::FindClass("mscorlib.dll","System","Byte"),length));if(length)std::memset(static_cast<char*>(rolls.Get())+0x20,perfect?255:128,length);
+        // Maximum quality is the best value of each roll, not always its highest byte: for some lines the game counts the
+        // value at the minimum roll as the better one (Advent of the Erased: 35% less damage over time taken at roll 0,
+        // 15% at 255; Hands of Judgement: a mana cost of -12 at roll 0, -8 at 255). ItemData.MaxRollIsBestForUniqueRollID
+        // is the game's own rule, the one uniqueroll uses; a roll several lines share is decided over all of them.
+        if(perfect){
+            void* mods=Get<void*>(entry.Get(),Offset("UniqueList.Entry","mods"));
+            const auto best=game::FindMethod("LE.dll","","ItemData","MaxRollIsBestForUniqueRollID",2);
+            if(!best)throw std::runtime_error("the game's best-roll rule is unavailable in this game version");
+            uint8_t* bytes=static_cast<uint8_t*>(rolls.Get())+0x20;bool done[8]{};
+            for(void* mod:Entries(mods)){
+                if(!mod||!Get<bool>(mod,Offset("UniqueItemMod","canRoll")))continue;
+                int roll=Get<uint8_t>(mod,Offset("UniqueItemMod","rollID"));if(static_cast<uintptr_t>(roll)>=length||done[roll])continue;done[roll]=true;
+                void* bestArgs[]{mods,&roll};bytes[roll]=Value<bool>(best,copy.Get(),bestArgs)?255:0;
+            }
+        }
         Assign(copy.Get(),"uniqueRolls",rolls.Get());
         // A Unique's sealed corruption affix is its LAST affix (setValuesFromSerialisation: index count-1), not its first.
         if(rarity==9&&Get<bool>(copy.Get(),Offset("ItemData","hasSealedAffixFromCorruption"))){
@@ -1212,7 +1227,8 @@ std::string Test(const std::string& id,const std::string& action) {
         if(action=="custominspect") {
             if(!c.main)throw std::runtime_error("test forge selection required");std::ostringstream out;out<<"{\"ok\":true,\"type\":"<<int(Get<uint8_t>(c.main,itemType))<<",\"rarity\":"<<int(Get<uint8_t>(c.main,itemRarity))<<",\"uniqueId\":"<<Get<uint16_t>(c.main,Offset("ItemData","uniqueID"))<<",\"bytes\":[";
             void* bytes=Get<void*>(c.main,Offset("ItemData","id"));const auto count=Get<uintptr_t>(bytes,0x18);if(count>1024)throw std::runtime_error("invalid test item size");for(uintptr_t i=0;i<count;++i){if(i)out<<',';out<<int(Get<uint8_t>(bytes,0x20+i));}out<<"],\"affixes\":[";bool next=false;
-            for(void* a:Entries(Get<void*>(c.main,affixList))){if(next)out<<',';next=true;out<<"{\"id\":"<<Get<uint16_t>(a,affixId)<<",\"tier\":"<<int(Get<uint8_t>(a,affixTier))+1<<",\"roll\":"<<int(Get<uint8_t>(a,Offset("ItemAffix","affixRoll")))<<",\"sealed\":"<<Get<int>(a,Offset("ItemAffix","sealedAffixType"))<<'}';}return out.str()+"],\"primordial\":"+Boolean(Get<bool>(c.main,Offset("ItemData","hasSealedPrimordialAffix")))+"}";
+            for(void* a:Entries(Get<void*>(c.main,affixList))){if(next)out<<',';next=true;out<<"{\"id\":"<<Get<uint16_t>(a,affixId)<<",\"tier\":"<<int(Get<uint8_t>(a,affixTier))+1<<",\"roll\":"<<int(Get<uint8_t>(a,Offset("ItemAffix","affixRoll")))<<",\"sealed\":"<<Get<int>(a,Offset("ItemAffix","sealedAffixType"))<<'}';}const std::string rolls=[&]{void* r=Get<void*>(c.main,Offset("ItemData","uniqueRolls"));std::string s="[";if(r){const auto n=Get<uintptr_t>(r,0x18);for(uintptr_t i=0;i<n&&i<64;++i){if(i)s+=',';s+=std::to_string(Get<uint8_t>(r,0x20+i));}}return s+"]";}();
+            return out.str()+"],\"primordial\":"+Boolean(Get<bool>(c.main,Offset("ItemData","hasSealedPrimordialAffix")))+",\"uniqueRolls\":"+rolls+"}";
         }
         if(action=="roundtrip"){
             if(!c.main)throw std::runtime_error("test forge selection required");Root copy(CloneItem(c.main));
